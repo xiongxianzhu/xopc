@@ -1,0 +1,15 @@
+[package]
+name = "xopc-mcp"
+version = "0.6.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+xopc_core = {path = "../../core"}
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+strip = false

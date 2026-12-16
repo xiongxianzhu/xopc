@@ -1,0 +1,361 @@
+<Application x:Class="XOpc.App"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Application.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries>
+    <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls"/>
+   </ResourceDictionary.MergedDictionaries>
+   <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+     <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#E2E5EA"/>
+     <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#202126"/>
+     <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#E8EAF0"/>
+     <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent"/>
+     <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent"/>
+     <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#E8EAF0"/>
+     <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#CED3DC"/>
+     <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#F5F6F8"/>
+     <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="Transparent"/>
+     <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="#E8EAF0"/>
+     <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#CED3DC"/>
+     <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#E8EAF0"/>
+     <SolidColorBrush x:Key="ContentDialogBorderBrush" Color="Transparent"/>
+     <SolidColorBrush x:Key="ContentDialogTopOverlayBackground" Color="#F5F6F8"/>
+     <SolidColorBrush x:Key="ContentDialogSeparatorBorderBrush" Color="Transparent"/>
+     <SolidColorBrush x:Key="ContentDialogBackground" Color="#F5F6F8"/>
+     <SolidColorBrush x:Key="CanvasFill" Color="#F5F6F8"/>
+     <SolidColorBrush x:Key="FocusBase" Color="#373A43"/>
+     <SolidColorBrush x:Key="FocusInk" Color="#FFFFFF"/>
+     <SolidColorBrush x:Key="SheetFill" Color="#FFFFFF"/>
+     <SolidColorBrush x:Key="Ink" Color="#202126"/>
+     <SolidColorBrush x:Key="MutedInk" Color="#575D69"/>
+     <SolidColorBrush x:Key="Pine" Color="#145AB6"/>
+     <SolidColorBrush x:Key="OnPine" Color="#FFFFFF"/>
+     <SolidColorBrush x:Key="Problem" Color="#A33037"/>
+     <SolidColorBrush x:Key="ControlRest" Color="#E8EAF0"/>
+     <SolidColorBrush x:Key="ControlHover" Color="#DEE0E7"/>
+     <SolidColorBrush x:Key="ControlDown" Color="#D3D6DF"/>
+     <SolidColorBrush x:Key="PineHover" Color="#104F97"/>
+     <SolidColorBrush x:Key="PineDown" Color="#0A417E"/>
+     <AcrylicBrush x:Key="RailGlass" TintColor="#E9EFF8" TintOpacity=".78" FallbackColor="#E9EFF8"/>
+     <AcrylicBrush x:Key="CardGlass" TintColor="#F9FBFD" TintOpacity=".86" FallbackColor="#F9FBFD"/>
+     <AcrylicBrush x:Key="ToolGlass" TintColor="#F2F6FB" TintOpacity=".74" FallbackColor="#F2F6FB"/>
+     <SolidColorBrush x:Key="SelectedFill" Color="#CED3DC"/>
+     <SolidColorBrush x:Key="SelectedInk" Color="#202126"/>
+     <SolidColorBrush x:Key="SelectedHover" Color="#C1C7D2"/>
+     <SolidColorBrush x:Key="SelectedPressed" Color="#B2B9C6"/>
+     <AcrylicBrush x:Key="PanelGlass" TintColor="#F5F6F8" TintOpacity=".88" FallbackColor="#F5F6F8"/>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Default">
+     <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#34363E"/>
+     <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#F4F5F7"/>
+     <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#32343D"/>
+     <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent"/>
+     <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent"/>
+     <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#32343D"/>
+     <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#454954"/>
+     <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#17181C"/>
+     <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="Transparent"/>
+     <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="#32343D"/>
+     <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#454954"/>
+     <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#32343D"/>
+     <SolidColorBrush x:Key="ContentDialogBorderBrush" Color="Transparent"/>
+     <SolidColorBrush x:Key="ContentDialogTopOverlayBackground" Color="#17181C"/>
+     <SolidColorBrush x:Key="ContentDialogSeparatorBorderBrush" Color="Transparent"/>
+     <SolidColorBrush x:Key="ContentDialogBackground" Color="#17181C"/>
+     <SolidColorBrush x:Key="CanvasFill" Color="#17181C"/>
+     <SolidColorBrush x:Key="FocusBase" Color="#E2E5EA"/>
+     <SolidColorBrush x:Key="FocusInk" Color="#202126"/>
+     <SolidColorBrush x:Key="SheetFill" Color="#24262C"/>
+     <SolidColorBrush x:Key="Ink" Color="#F4F5F7"/>
+     <SolidColorBrush x:Key="MutedInk" Color="#B7BBC6"/>
+     <SolidColorBrush x:Key="Pine" Color="#94C8FF"/>
+     <SolidColorBrush x:Key="OnPine" Color="#111924"/>
+     <SolidColorBrush x:Key="Problem" Color="#FFABA8"/>
+     <SolidColorBrush x:Key="ControlRest" Color="#2B2D34"/>
+     <SolidColorBrush x:Key="ControlHover" Color="#32343D"/>
+     <SolidColorBrush x:Key="ControlDown" Color="#393C46"/>
+     <SolidColorBrush x:Key="PineHover" Color="#AED5FF"/>
+     <SolidColorBrush x:Key="PineDown" Color="#C8E2FF"/>
+     <AcrylicBrush x:Key="RailGlass" TintColor="#252E3C" TintOpacity=".84" FallbackColor="#252E3C"/>
+     <AcrylicBrush x:Key="CardGlass" TintColor="#252E3C" TintOpacity=".86" FallbackColor="#252E3C"/>
+     <AcrylicBrush x:Key="ToolGlass" TintColor="#252E3C" TintOpacity=".74" FallbackColor="#252E3C"/>
+     <SolidColorBrush x:Key="SelectedFill" Color="#454954"/>
+     <SolidColorBrush x:Key="SelectedInk" Color="#F4F5F7"/>
+     <SolidColorBrush x:Key="SelectedHover" Color="#4E535F"/>
+     <SolidColorBrush x:Key="SelectedPressed" Color="#585E6B"/>
+     <AcrylicBrush x:Key="PanelGlass" TintColor="#17181C" TintOpacity=".91" FallbackColor="#17181C"/>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="HighContrast">
+     <SolidColorBrush x:Key="CanvasFill" Color="{ThemeResource SystemColorWindowColor}"/>
+     <SolidColorBrush x:Key="FocusBase" Color="{ThemeResource SystemColorHighlightColor}"/>
+     <SolidColorBrush x:Key="FocusInk" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+     <SolidColorBrush x:Key="SheetFill" Color="{ThemeResource SystemColorWindowColor}"/>
+     <SolidColorBrush x:Key="RailGlass" Color="{ThemeResource SystemColorWindowColor}"/>
+     <SolidColorBrush x:Key="CardGlass" Color="{ThemeResource SystemColorWindowColor}"/>
+     <SolidColorBrush x:Key="ToolGlass" Color="{ThemeResource SystemColorWindowColor}"/>
+     <SolidColorBrush x:Key="PanelGlass" Color="{ThemeResource SystemColorWindowColor}"/>
+     <SolidColorBrush x:Key="Ink" Color="{ThemeResource SystemColorWindowTextColor}"/>
+     <SolidColorBrush x:Key="MutedInk" Color="{ThemeResource SystemColorWindowTextColor}"/>
+     <SolidColorBrush x:Key="Problem" Color="{ThemeResource SystemColorWindowTextColor}"/>
+     <SolidColorBrush x:Key="Pine" Color="{ThemeResource SystemColorHighlightColor}"/>
+     <SolidColorBrush x:Key="PineHover" Color="{ThemeResource SystemColorHighlightColor}"/>
+     <SolidColorBrush x:Key="PineDown" Color="{ThemeResource SystemColorHighlightColor}"/>
+     <SolidColorBrush x:Key="OnPine" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+     <SolidColorBrush x:Key="ControlRest" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+     <SolidColorBrush x:Key="ControlHover" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+     <SolidColorBrush x:Key="ControlDown" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+     <SolidColorBrush x:Key="SelectedFill" Color="{ThemeResource SystemColorHighlightColor}"/>
+     <SolidColorBrush x:Key="SelectedInk" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+     <SolidColorBrush x:Key="SelectedHover" Color="{ThemeResource SystemColorHighlightColor}"/>
+     <SolidColorBrush x:Key="SelectedPressed" Color="{ThemeResource SystemColorHighlightColor}"/>
+    </ResourceDictionary>
+   </ResourceDictionary.ThemeDictionaries>
+   <Thickness x:Key="ContentDialogBorderWidth">0</Thickness>
+   <Thickness x:Key="ComboBoxDropdownBorderThickness">0</Thickness>
+   <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+   <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+   <CornerRadius x:Key="OverlayCornerRadius">20</CornerRadius>
+   <CornerRadius x:Key="ControlCornerRadius">14</CornerRadius>
+   <Style x:Key="Rail" TargetType="Grid">
+    <Setter Property="Background" Value="{ThemeResource RailGlass}"/>
+   </Style>
+   <Style x:Key="GlassCard" TargetType="Grid">
+    <Setter Property="Background" Value="{ThemeResource CardGlass}"/>
+   </Style>
+   <Style x:Key="Sheet" TargetType="Grid">
+    <Setter Property="Background" Value="{ThemeResource SheetFill}"/>
+   </Style>
+   <Style x:Key="LogoInitial" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{ThemeResource Pine}"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+   </Style>
+   <Style x:Key="Metadata" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{ThemeResource MutedInk}"/>
+   </Style>
+   <Style x:Key="AlertLabel" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{ThemeResource Problem}"/>
+   </Style>
+   <Style x:Key="Capsule" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+    <Setter Property="CornerRadius" Value="22"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="MinWidth" Value="36"/>
+    <Setter Property="MinHeight" Value="36"/>
+    <Setter Property="Padding" Value="16,8"/>
+    <Setter Property="Background" Value="{ThemeResource ControlRest}"/>
+    <Setter Property="Foreground" Value="{ThemeResource Ink}"/>
+    <Setter Property="UseSystemFocusVisuals" Value="False"/>
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid x:Name="Face" Background="{TemplateBinding Background}" CornerRadius="22">
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal"/>
+          <VisualState x:Name="PointerOver">
+           <VisualState.Setters>
+            <Setter Target="Face.Background" Value="{ThemeResource ControlHover}"/>
+            <Setter Target="Title.Foreground" Value="{ThemeResource Ink}"/>
+           </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+           <VisualState.Setters>
+            <Setter Target="Face.Background" Value="{ThemeResource ControlDown}"/>
+            <Setter Target="Title.Foreground" Value="{ThemeResource Ink}"/>
+           </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled"><VisualState.Setters>
+           <Setter Target="Face.Background" Value="{ThemeResource ControlRest}"/>
+           <Setter Target="Title.Foreground" Value="{ThemeResource MutedInk}"/>
+          </VisualState.Setters></VisualState>
+         </VisualStateGroup>
+         <VisualStateGroup x:Name="KeyboardStates">
+          <VisualState x:Name="KeyRest"/>
+          <VisualState x:Name="KeyFocus">
+           <VisualState.Setters>
+            <Setter Target="FocusFill.Visibility" Value="Visible"/>
+            <Setter Target="Title.Foreground" Value="{ThemeResource FocusInk}"/>
+           </VisualState.Setters>
+          </VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <Grid x:Name="FocusFill" Visibility="Collapsed" CornerRadius="22" Background="{ThemeResource FocusBase}">
+         <TextBlock Text="•" Margin="6,0" HorizontalAlignment="Left" VerticalAlignment="Center" Foreground="{ThemeResource FocusInk}"/>
+        </Grid>
+        <ContentPresenter x:Name="Title" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+          Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}"
+          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+   <Style x:Key="Chosen" TargetType="Button" BasedOn="{StaticResource Capsule}">
+    <Setter Property="Background" Value="{ThemeResource SelectedFill}"/>
+    <Setter Property="Foreground" Value="{ThemeResource SelectedInk}"/>
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="Button">
+       <Grid x:Name="Face" Background="{TemplateBinding Background}" CornerRadius="22">
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal"/>
+          <VisualState x:Name="PointerOver">
+           <VisualState.Setters>
+            <Setter Target="Face.Background" Value="{ThemeResource SelectedHover}"/>
+           </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+           <VisualState.Setters>
+            <Setter Target="Face.Background" Value="{ThemeResource SelectedPressed}"/>
+           </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled"><VisualState.Setters>
+           <Setter Target="Face.Background" Value="{ThemeResource SelectedFill}"/>
+           <Setter Target="Title.Foreground" Value="{ThemeResource MutedInk}"/>
+          </VisualState.Setters></VisualState>
+         </VisualStateGroup>
+         <VisualStateGroup x:Name="KeyboardStates">
+          <VisualState x:Name="KeyRest"/>
+          <VisualState x:Name="KeyFocus">
+           <VisualState.Setters>
+            <Setter Target="FocusFill.Visibility" Value="Visible"/>
+            <Setter Target="Title.Foreground" Value="{ThemeResource FocusInk}"/>
+           </VisualState.Setters>
+          </VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <Grid x:Name="FocusFill" Visibility="Collapsed" CornerRadius="22" Background="{ThemeResource FocusBase}">
+         <TextBlock Text="•" Margin="6,0" HorizontalAlignment="Left" VerticalAlignment="Center" Foreground="{ThemeResource FocusInk}"/>
+        </Grid>
+        <ContentPresenter x:Name="Title" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+          Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}"
+          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+       </Grid>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+   <Style x:Key="MemoryRow" TargetType="ListViewItem">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{ThemeResource Ink}"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="Margin" Value="0,0,0,6"/>
+    <Setter Property="UseSystemFocusVisuals" Value="False"/>
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="ListViewItem">
+       <ContentPresenter x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="18"
+        Foreground="{TemplateBinding Foreground}" Content="{TemplateBinding Content}"
+        ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalContentAlignment="Stretch">
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal"/>
+          <VisualState x:Name="PointerOver">
+           <VisualState.Setters>
+            <Setter Target="Surface.Background" Value="{ThemeResource ControlHover}"/>
+           </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+           <VisualState.Setters>
+            <Setter Target="Surface.Background" Value="{ThemeResource ControlDown}"/>
+           </VisualState.Setters>
+          </VisualState>
+         </VisualStateGroup>
+         <VisualStateGroup x:Name="KeyboardStates">
+          <VisualState x:Name="RowKeyRest"/>
+          <VisualState x:Name="RowKeyFocus">
+           <VisualState.Setters>
+            <Setter Target="Surface.Background" Value="{ThemeResource FocusBase}"/>
+            <Setter Target="Surface.Foreground" Value="{ThemeResource FocusInk}"/>
+           </VisualState.Setters>
+          </VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </ContentPresenter>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+   <Style x:Key="SelectedRow" TargetType="ListViewItem" BasedOn="{StaticResource MemoryRow}">
+    <Setter Property="Background" Value="{ThemeResource SelectedFill}"/>
+    <Setter Property="Foreground" Value="{ThemeResource SelectedInk}"/>
+    <Setter Property="Template">
+     <Setter.Value>
+      <ControlTemplate TargetType="ListViewItem">
+       <ContentPresenter x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="18"
+        Foreground="{TemplateBinding Foreground}" Content="{TemplateBinding Content}"
+        ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalContentAlignment="Stretch">
+        <VisualStateManager.VisualStateGroups>
+         <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal"/>
+          <VisualState x:Name="PointerOver">
+           <VisualState.Setters>
+            <Setter Target="Surface.Background" Value="{ThemeResource SelectedHover}"/>
+           </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+           <VisualState.Setters>
+            <Setter Target="Surface.Background" Value="{ThemeResource SelectedPressed}"/>
+           </VisualState.Setters>
+          </VisualState>
+         </VisualStateGroup>
+         <VisualStateGroup x:Name="KeyboardStates">
+          <VisualState x:Name="RowKeyRest"/>
+          <VisualState x:Name="RowKeyFocus">
+           <VisualState.Setters>
+            <Setter Target="Surface.Background" Value="{ThemeResource FocusBase}"/>
+            <Setter Target="Surface.Foreground" Value="{ThemeResource FocusInk}"/>
+           </VisualState.Setters>
+          </VisualState>
+         </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+       </ContentPresenter>
+      </ControlTemplate>
+     </Setter.Value>
+    </Setter>
+   </Style>
+   <Style x:Key="PrimaryAction" TargetType="Button" BasedOn="{StaticResource Capsule}">
+    <Setter Property="Background" Value="{ThemeResource Pine}"/>
+    <Setter Property="Foreground" Value="{ThemeResource OnPine}"/>
+   </Style>
+   <Style x:Key="IconAction" TargetType="Button" BasedOn="{StaticResource Capsule}">
+    <Setter Property="Width" Value="40"/>
+    <Setter Property="Height" Value="40"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+   </Style>
+   <Style x:Key="IconPrimary" TargetType="Button" BasedOn="{StaticResource IconAction}">
+    <Setter Property="Background" Value="{ThemeResource Pine}"/>
+    <Setter Property="Foreground" Value="{ThemeResource OnPine}"/>
+   </Style>
+   <Style TargetType="Button" BasedOn="{StaticResource Capsule}"/>
+   <Style TargetType="TextBox">
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="CornerRadius" Value="14"/>
+    <Setter Property="Background" Value="{ThemeResource SheetFill}"/>
+    <Setter Property="Foreground" Value="{ThemeResource Ink}"/>
+    <Setter Property="Padding" Value="14,9"/>
+   </Style>
+   <Style TargetType="ComboBox">
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="CornerRadius" Value="16"/>
+    <Setter Property="Background" Value="{ThemeResource ControlRest}"/>
+    <Setter Property="Foreground" Value="{ThemeResource Ink}"/>
+   </Style>
+   <Style x:Key="DialogGlass" TargetType="ContentDialog">
+    <Setter Property="Background" Value="{ThemeResource PanelGlass}"/>
+    <Setter Property="Foreground" Value="{ThemeResource Ink}"/>
+    <Setter Property="CornerRadius" Value="24"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="PrimaryButtonStyle" Value="{StaticResource PrimaryAction}"/>
+    <Setter Property="CloseButtonStyle" Value="{StaticResource Capsule}"/>
+    <Setter Property="SecondaryButtonStyle" Value="{StaticResource Capsule}"/>
+   </Style>
+  </ResourceDictionary>
+ </Application.Resources>
+</Application>

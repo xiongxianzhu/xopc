@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>xopc</title>
+  <defs>
+    <linearGradient id="pine" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#2da693"/><stop offset=".5" stop-color="#07554f"/><stop offset="1" stop-color="#032b37"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="1" cy="1" r=".8">
+      <stop stop-color="#16c5ae" stop-opacity=".65"/><stop offset="1" stop-color="#048577" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="page" x1=".15" y1="0" x2=".83" y2=".97">
+      <stop stop-color="white"/><stop offset=".57" stop-color="#c1fff4"/><stop offset="1" stop-color="#37ddbd"/>
+    </linearGradient>
+    <linearGradient id="fold">
+      <stop stop-color="#57fcce"/><stop offset=".51" stop-color="#15bba5"/><stop offset="1" stop-color="#b3fcff"/>
+    </linearGradient>
+  </defs>
+  <rect x="98" y="98" width="828" height="828" rx="190" fill="url(#pine)"/>
+  <rect x="98" y="98" width="828" height="828" rx="190" fill="url(#glow)"/>
+  <path d="M112 388V300Q112 112 300 112H724Q896 112 912 277C795 244 602 350 414 380Q222 409 112 388" fill="white" opacity=".055"/>
+  <g stroke-linejoin="round">
+    <path d="M270 607 479 720Q512 738 545 720L754 607Q814 640 754 675L543 791Q512 808 481 791L270 675Q210 640 270 607" fill="url(#fold)" opacity=".84"/>
+    <path d="M270 472 479 585Q512 603 545 585L754 472Q814 505 754 540L543 656Q512 673 481 656L270 540Q210 505 270 472" fill="url(#fold)" stroke="#94fff1" stroke-width="4"/>
+    <path d="M272 345 476 235Q512 215 548 235L752 345Q818 380 752 415L548 525Q512 545 476 525L272 415Q206 380 272 345" fill="url(#page)" stroke="#ddfffc" stroke-width="6"/>
+    <path d="M500 300Q512 275 524 300Q545 359 614 368Q646 380 614 392Q545 401 524 460Q512 485 500 460Q479 401 410 392Q378 380 410 368Q479 359 500 300" fill="#076962"/>
+  </g>
+</svg>

@@ -1,0 +1,108 @@
+import SwiftUI
+import ImageIO
+import UniformTypeIdentifiers
+
+enum LogoCodec {
+    static let limit = 524_288
+    private static let edge = 256
+
+    static func png(from url: URL) -> String? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let type = CGImageSourceGetType(source) as String?,
+              [UTType.png.identifier, UTType.jpeg.identifier].contains(type),
+              let thumbnail = thumbnail(source),
+              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let canvas = CGContext(data: nil, width: edge, height: edge, bitsPerComponent: 8,
+                                     bytesPerRow: edge * 4, space: space,
+                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let side = CGFloat(edge)
+        let scale = side / CGFloat(max(thumbnail.width, thumbnail.height))
+        let width = CGFloat(thumbnail.width) * scale
+        let height = CGFloat(thumbnail.height) * scale
+        canvas.clear(CGRect(x: 0, y: 0, width: side, height: side))
+        canvas.interpolationQuality = .high
+        canvas.draw(thumbnail, in: CGRect(x: (side - width) / 2, y: (side - height) / 2, width: width, height: height))
+        let data = NSMutableData()
+        guard let image = canvas.makeImage(),
+              let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
+        else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        let encoded = (data as Data).base64EncodedString()
+        return encoded.utf8.count <= limit ? encoded : nil
+    }
+
+    static func preview(_ encoded: String) -> CGImage? {
+        guard !encoded.isEmpty, encoded.utf8.count <= limit,
+              let data = Data(base64Encoded: encoded),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetType(source) as String? == UTType.png.identifier else { return nil }
+        return thumbnail(source)
+    }
+
+    private static func thumbnail(_ source: CGImageSource) -> CGImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: edge
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+}
+
+struct CompanyLogo: View {
+    let name: String
+    let logo: String
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let picture = LogoCodec.preview(logo) {
+                Image(decorative: picture, scale: 1)
+                    .resizable().scaledToFit()
+                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: size * 0.2))
+            } else {
+                Text(name.isEmpty ? "x" : String(name.prefix(1)))
+                    .font(.system(size: size * 0.44, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: size, height: size).brandGlass(size / 2)
+            }
+        }.frame(width: size, height: size).accessibilityLabel("公司标志")
+    }
+}
+
+struct LogoEditor: View {
+    @Bindable var library: Library
+
+    var body: some View {
+        HStack(spacing: 20) {
+            CompanyLogo(name: library.form.company, logo: library.form.logo, size: 84)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("公司 LOGO").font(.headline)
+                Text("PNG 或 JPG，等比缩放至 256 × 256，保存公司后生效。")
+                    .foregroundStyle(.secondary)
+                HStack {
+                    IconButton(library.form.logo.isEmpty ? "选择公司标志" : "更换公司标志", "photo", action: choose)
+                    IconButton("恢复默认标志", "arrow.uturn.backward") { library.form.logo = ""; library.warning = nil }
+                        .disabled(library.form.logo.isEmpty)
+                }
+            }
+        }.padding(.vertical, 10)
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.prompt = "使用图片"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let encoded = LogoCodec.png(from: url) else {
+            library.warning = "无法处理图片，请选择完整的 PNG 或 JPG 文件。"
+            return
+        }
+        library.warning = nil
+        library.form.logo = encoded
+    }
+}

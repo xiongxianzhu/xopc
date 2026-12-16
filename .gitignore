@@ -1,0 +1,11 @@
+.DS_Store
+.build/
+.swiftpm/
+target/
+dist/
+
+/apps/windows/**/obj/
+/apps/windows/**/bin/
+/apps/windows/**/.vs/
+*.user
+.xopc/
