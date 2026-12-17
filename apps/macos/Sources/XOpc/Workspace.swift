@@ -1,5 +1,21 @@
 import SwiftUI
 
+struct SidebarToggle: View {
+    let library: Library
+    @AppStorage("xopc.collapsed") private var collapsed = false
+    @AppStorage("xopc.theme") private var theme = Theme.ocean
+
+    var body: some View {
+        if library.root != nil {
+            IconButton(collapsed ? "展开侧栏" : "收起侧栏", "sidebar.left", .inline, shortcut: "⌃⌘S") {
+                NotificationCenter.default.post(name: .toggleSidebar, object: nil)
+            }
+            .environment(\.opcTheme, theme)
+            .disabled(library.busy)
+        }
+    }
+}
+
 struct Workspace: View {
     @Bindable var library: Library
     @Environment(\.colorScheme) private var scheme
@@ -9,6 +25,7 @@ struct Workspace: View {
     @AppStorage("xopc.motion") private var motion = true
     @Environment(\.accessibilityReduceMotion) private var reduced
     @LocalState private var panel: Panel?
+    @LocalState private var gitPresented = false
     private var animate: Bool { motion && !reduced }
     private enum Field { case query, list, filename, editor }
     @AppStorage("xopc.theme") private var theme = Theme.ocean
@@ -39,7 +56,7 @@ struct Workspace: View {
                             .accessibilityHidden(collapsed)
                         HStack(spacing: 14) {
                             if library.page == .memory {
-                                browser.frame(width: proxy.size.width < 1060 ? 256 : 304)
+                                browser(folder).frame(width: proxy.size.width < 1060 ? 286 : 322)
                                     .transition(.opacity)
                                 editor.frame(maxWidth: .infinity, maxHeight: .infinity).pane(25)
                                     .transition(.opacity.combined(with: .offset(x: 18)))
@@ -61,28 +78,42 @@ struct Workspace: View {
         .padding(.horizontal, 14).padding(.bottom, 14).padding(.top, 8)
         .frame(minWidth: 960, minHeight: 550)
         .background(Atmosphere())
+        .toast($library.notice)
         .tint(accent)
         .environment(\.opcTheme, theme)
-        .sheet(item: $panel) { Preferences(panel: $0, workspace: library.root, projects: library.counts.keys.filter { !$0.isEmpty }.sorted()) }
+        .sheet(isPresented: $gitPresented) {
+            if let root = library.root {
+                MemoryGitSheet(library: library, root: root)
+                    .environment(\.opcTheme, theme).tint(accent)
+            }
+        }
+        .sheet(item: $panel) { panel in
+            Preferences(panel: panel, workspace: library.root, projects: library.counts.keys.filter { !$0.isEmpty }.sorted(),
+                        hasEmployees: !library.company.employees.isEmpty)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .toggleSidebar)) { _ in
-            if library.root != nil && panel == nil { collapsed.toggle() }
+            if library.root != nil && panel == nil && !gitPresented { collapsed.toggle() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .opcPanel)) { event in
-            if panel == nil { panel = event.object as? Panel }
+            if panel == nil && !gitPresented { panel = event.object as? Panel }
         }
         .disabled(library.busy)
         .overlay {
-            if library.busy {
-                ProgressView(library.running ? "ChatGPT 正在执行任务…" : "正在读取工作区…").padding(26).pane(24, lifted: true)
+            if library.busy && !gitPresented {
+                ProgressView(library.localSkills.importing ? "正在导入技能…" : library.running ? "ChatGPT 正在执行任务…" : "正在读取工作区…").padding(26).pane(24, lifted: true)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             library.checkInbox()
+            library.refreshCompanyIfChanged()
         }
         .task {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(8)) } catch { return }
-                if NSApp.isActive { library.checkInbox() }
+                if NSApp.isActive {
+                    library.checkInbox()
+                    library.refreshCompanyIfChanged()
+                }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .findMemory)) { _ in focus = .query }
@@ -94,7 +125,6 @@ struct Workspace: View {
 
     private var tools: some View {
         VStack(spacing: 12) {
-            IconButton(collapsed ? "展开侧栏" : "收起侧栏", "sidebar.left", shortcut: "⌃⌘S") { collapsed.toggle() }
             if collapsed {
                 Spacer()
                 IconButton("关于 xopc", "info.circle") { panel = .about }
@@ -126,16 +156,19 @@ struct Workspace: View {
 
     private func sidebar(_ folder: String) -> some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack {
+            HStack(spacing: 3) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 29, height: 29)
+                    .accessibilityHidden(true)
                 Text("xopc").font(.system(size: 21, weight: .bold, design: .rounded)).foregroundStyle(accent)
-                Spacer()
+                    .lineLimit(1).minimumScaleFactor(0.85)
+                Spacer(minLength: 0)
                 IconButton("设置", "gearshape", shortcut: "⌘,") { panel = .settings }
-            }.padding(.leading, 46)
+            }
             Button {
                 library.navigate(.company, library.company.editor)
             } label: {
                 HStack {
-                    CompanyLogo(name: library.company.company, logo: library.company.logo, size: 34)
+                    RoundAvatar(name: library.company.company, logo: library.company.logo, size: 34)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(library.company.company).font(.headline)
                         Text((folder as NSString).lastPathComponent).font(.caption).foregroundStyle(.secondary)
@@ -204,7 +237,7 @@ struct Workspace: View {
         }.buttonStyle(Tile(selected: selected, radius: 24)).help(label).accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private var browser: some View {
+    private func browser(_ folder: String) -> some View {
         VStack(spacing: 12) {
             HStack {
                 HStack(alignment: .center, spacing: 6) {
@@ -219,6 +252,8 @@ struct Workspace: View {
                         .accessibilityHidden(library.query.isEmpty)
                 }.padding(.horizontal, 12).frame(height: 36)
                     .pane(22, tint: focus == .query ? theme.sample.opacity(0.13) : nil)
+                IconButton("刷新记忆", "arrow.clockwise") { library.load(folder, memoryOnly: true) }
+                IconButton("Git 同步", "arrow.triangle.branch") { gitPresented = true }
                 IconButton("新建记忆", "plus", .primary, shortcut: "⌘N", action: library.newNote)
             }.padding(.horizontal, 14).padding(.top, 16)
             if library.results.isEmpty {
@@ -286,7 +321,7 @@ struct Workspace: View {
                     Spacer()
                     Text(library.dirty || library.creating ? "未保存" : "已保存")
                         .foregroundStyle(.secondary).fixedSize()
-                    IconButton("保存记忆", "square.and.arrow.down", .primary, shortcut: "⌘S") { library.save() }.disabled(!library.dirty)
+                    IconButton("保存记忆", "checkmark", .primary, shortcut: "⌘S") { library.save() }.disabled(!library.dirty)
                 }
                 TextEditor(text: $library.draft).font(.system(size: 16)).lineSpacing(6)
                     .scrollContentBackground(.hidden).focused($focus, equals: .editor)

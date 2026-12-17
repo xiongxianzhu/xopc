@@ -57,15 +57,15 @@ struct Core: Codable, Sendable {
 }
 
 // Bind background reads to the selected directory, not just its reusable path.
-private struct FolderSnapshot: Equatable, Sendable {
+private struct FileSnapshot: Equatable, Sendable {
     let device: dev_t
     let inode: ino_t
     let seconds: Int
     let nanos: Int
 
-    init?(_ path: String) {
+    init?(_ path: String, type: mode_t = S_IFDIR) {
         var info = stat()
-        guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR else { return nil }
+        guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == type else { return nil }
         device = info.st_dev
         inode = info.st_ino
         seconds = info.st_mtimespec.tv_sec
@@ -73,7 +73,7 @@ private struct FolderSnapshot: Equatable, Sendable {
     }
 
     func matchesRoot(_ path: String) -> Bool {
-        guard let now = FolderSnapshot(path) else { return false }
+        guard let now = FileSnapshot(path) else { return false }
         return device == now.device && inode == now.inode
     }
 }
@@ -81,6 +81,7 @@ private struct FolderSnapshot: Equatable, Sendable {
 @MainActor @Observable
 final class Library {
     let scheduler = Scheduler()
+    let localSkills = LocalSkills()
     var company = Company()
     var form = Form()
     var baseline = Form()
@@ -89,7 +90,8 @@ final class Library {
     var page = Page.home
     var filter = ""
     var category = "全部"
-    var notice: String?
+    var staffCategory: StaffCategory?
+    var notice: Toast?
     var running = false
     var root: String?
     var notes: [Note] = []
@@ -106,10 +108,31 @@ final class Library {
     var revision = UUID()
     var dirty: Bool { creating ? !filename.isEmpty || !draft.isEmpty : !draft.utf8.elementsEqual((selected?.content ?? "").utf8) }
     private var pending: Task<Void, Never>?
-    private var rootSnapshot: FolderSnapshot?
-    private var inboxSnapshot: FolderSnapshot?
+    private var rootSnapshot: FileSnapshot?
+    private var inboxSnapshot: FileSnapshot?
     private var workspaceToken = UUID()
     private var scanningInbox = false
+    private var companySnapshot: FileSnapshot?
+    private var checkingCompany = false
+
+    func refreshCompanyIfChanged() {
+        guard !checkingCompany, !busy, !officeDirty, form.action.isEmpty,
+              page == .home || page == .jobs, let folder = root, let identity = rootSnapshot else { return }
+        let token = workspaceToken, version = company.version
+        let file = URL(fileURLWithPath: folder).appendingPathComponent(".xopc/company.json").path
+        guard identity.matchesRoot(folder), let stamp = FileSnapshot(file, type: S_IFREG), stamp != companySnapshot else { return }
+        checkingCompany = true
+        Task {
+            defer { checkingCompany = false }
+            let reply = await Task.detached(priority: .utility) { Reply.send(Form(action: "load", root: folder)) }.value
+            guard !busy, !officeDirty, form.action.isEmpty, page == .home || page == .jobs,
+                  token == workspaceToken, version == company.version, identity.matchesRoot(folder),
+                  stamp == FileSnapshot(file, type: S_IFREG) else { return }
+            guard let state = reply.state else { warning = reply.error ?? "刷新任务失败"; return }
+            companySnapshot = stamp
+            if state.version != version { company = state }
+        }
+    }
 
     func checkInbox() {
         guard !busy, !scanningInbox, let folder = root, let identity = rootSnapshot else { return }
@@ -117,12 +140,12 @@ final class Library {
         let token = workspaceToken
         let previous = inboxSnapshot
         Task {
-            let change = await Task.detached(priority: .utility) { () -> (FolderSnapshot, [Note])? in
+            let change = await Task.detached(priority: .utility) { () -> (FileSnapshot, [Note])? in
                 guard identity.matchesRoot(folder) else { return nil }
                 let inbox = URL(fileURLWithPath: folder).appendingPathComponent("00-收件箱").path
-                guard let current = FolderSnapshot(inbox), current != previous,
+                guard let current = FileSnapshot(inbox), current != previous,
                       let incoming = Core(op: "inbox", root: folder).call().notes,
-                      current == FolderSnapshot(inbox), identity.matchesRoot(folder) else { return nil }
+                      current == FileSnapshot(inbox), identity.matchesRoot(folder) else { return nil }
                 return (current, incoming)
             }.value
             scanningInbox = false
@@ -149,7 +172,15 @@ final class Library {
         load(url.path)
     }
 
-    func load(_ folder: String) {
+    private static let lastWorkspaceKey = "xopc.lastWorkspace"
+
+    func restoreWorkspace() {
+        guard let folder = UserDefaults.standard.string(forKey: Self.lastWorkspaceKey),
+              folder.hasPrefix("/") else { return }
+        load(folder, restoring: true)
+    }
+
+    func load(_ folder: String, restoring: Bool = false, memoryOnly: Bool = false) {
         if scheduler.active { warning = "请先结束当前公司的调度，再重新加载或切换目录。"; return }
         guard canLeave() else { return }
         busy = true
@@ -157,7 +188,10 @@ final class Library {
         let previous = root == folder ? selected?.path : nil
         Task {
             let (identity, response) = await Task.detached {
-                let snapshot = FolderSnapshot(folder)
+                let snapshot = FileSnapshot(folder)
+                if restoring && snapshot == nil {
+                    return (snapshot, Core(error: "上次的工作区不可用，请重新选择文件夹。"))
+                }
                 return (snapshot, Core(op: "load", root: folder).call())
             }.value
             busy = false
@@ -167,18 +201,33 @@ final class Library {
                 return
             }
             guard let items = response.notes else {
+                if restoring { UserDefaults.standard.removeObject(forKey: Self.lastWorkspaceKey) }
                 warning = response.error ?? "无法读取此文件夹，请检查访问权限"
                 return
             }
+            if memoryOnly {
+                update(items)
+                if let project, counts[project] == nil { self.project = nil }
+                else { search() }
+                display(items.first { $0.path == previous } ?? items.first { project == nil || $0.project == project })
+                notice = Toast("已刷新记忆")
+                return
+            }
             let reply = Reply.send(Form(action: "load", root: folder))
-            guard let state = reply.state else { warning = reply.error ?? "无法读取公司"; return }
+            guard let state = reply.state else {
+                if restoring { UserDefaults.standard.removeObject(forKey: Self.lastWorkspaceKey) }
+                warning = reply.error ?? "无法读取公司"
+                return
+            }
             scheduler.clearInactive()
             company = state
             show(state.version == 0 ? .company : .home, state.version == 0 ? state.editor : Form())
+            companySnapshot = nil
             rootSnapshot = identity
             inboxSnapshot = nil
             workspaceToken = UUID()
             root = folder
+            UserDefaults.standard.set(folder, forKey: Self.lastWorkspaceKey)
             update(items)
             project = nil
             query = ""

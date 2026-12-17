@@ -15,7 +15,8 @@ public sealed partial class MainWindow : Window
     private string? root, project;
     private Note[] notes = [];
     private Note? opened;
-    private bool busy, closing;
+    private bool busy, closing, pickingFolder;
+    private Func<bool>? taskInProgress;
     private int generation;
     private readonly System.Threading.SemaphoreSlim searchQueue = new(1);
     private string snapshot = "";
@@ -29,17 +30,53 @@ public sealed partial class MainWindow : Window
         ConfigureGlass();
         ConfigureShell();
         ObserveInbox();
-        AppWindow.Closing += (window, e) =>
+        Shell.Loaded += RestoreWorkspace;
+        ConfigureTray();
+        AppWindow.Closing += (_, e) =>
         {
-            if (closing || (!busy && !Dirty)) return;
+            if (closing) return;
             e.Cancel = true;
-            if (!busy) _ = Run(async () =>
-            {
-                if (!await CanLeave()) return;
-                closing = true;
-                DispatcherQueue.TryEnqueue(() => Close());
-            });
+            if (!preferences.CloseToTray) RequestExit();
+            // Hiding keeps the execution form and its scheduler alive. Other dialogs
+            // and the native folder picker need a visible owner for user input.
+            else if (pickingFolder || (activeForm != null && taskInProgress?.Invoke() != true)) return;
+            else if (!HideToTray()) Message.Text = "无法添加托盘图标。可在设置中将关闭窗口改为退出应用。";
         };
+    }
+
+    private void RequestExit()
+    {
+        if (busy || closing) return;
+        _ = Run(async () =>
+        {
+            if (!await CanLeave()) return;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (busy || closing) return;
+                closing = true;
+                Close();
+            });
+        });
+    }
+
+    private async void RestoreWorkspace(object sender, RoutedEventArgs args)
+    {
+        Shell.Loaded -= RestoreWorkspace;
+        var requested = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(arg => !arg.StartsWith('-'));
+        var path = requested ?? preferences.LastWorkspace;
+        if (string.IsNullOrWhiteSpace(path)) return;
+        await Run(async () =>
+        {
+            try
+            {
+                await Load(Path.GetFullPath(path));
+            }
+            catch (Exception ex)
+            {
+                Message.Text = $"无法打开工作区，请重新选择文件夹。{ex.Message}";
+            }
+        });
+        if (root == null) ChooseFolder.Focus(FocusState.Keyboard);
     }
 
     private async Task Run(Func<Task> action)
@@ -59,6 +96,7 @@ public sealed partial class MainWindow : Window
             busy = false;
             UpdateState();
             CheckInboxWhenIdle();
+            RefreshTasksIfChanged();
         }
     }
 
@@ -72,7 +110,10 @@ public sealed partial class MainWindow : Window
             SecondaryButtonText = "放弃修改", CloseButtonText = "取消"
         };
         WatchFocus(dialog);
-        var answer = await dialog.ShowAsync();
+        ContentDialogResult answer;
+        activeForm = dialog;
+        try { answer = await dialog.ShowAsync(); }
+        finally { activeForm = null; }
         if (answer == ContentDialogResult.Primary) await Save();
         return answer != ContentDialogResult.None;
     }
@@ -82,7 +123,10 @@ public sealed partial class MainWindow : Window
         var picker = new FolderPicker();
         picker.FileTypeFilter.Add("*");
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
-        var folder = await picker.PickSingleFolderAsync();
+        Windows.Storage.StorageFolder? folder;
+        pickingFolder = true;
+        try { folder = await picker.PickSingleFolderAsync(); }
+        finally { pickingFolder = false; }
         if (folder != null && await CanLeave()) await Load(folder.Path);
     });
 
@@ -98,11 +142,13 @@ public sealed partial class MainWindow : Window
         var state = await Core.Call<CompanyData>(new { op = "opc", root = path, action = "load", version = 0 }, "state");
         bool stay = Workspace.Visibility == Visibility.Visible && root == path;
         staffScope = StaffScope.All;
+        staffCategory = "";
         staffQuery = "";
         company = state;
         workspaceEpoch++;
         inboxPending = false;
         root = path;
+        LayoutRail(offset);
         notes = loaded;
         project = null;
         Query.Text = "";
@@ -122,6 +168,11 @@ public sealed partial class MainWindow : Window
         Body.Text = Location.Text = "";
         Message.Text = "";
         Rebuild();
+        if (preferences.LastWorkspace != path)
+        {
+            preferences = preferences with { LastWorkspace = path };
+            SavePreferences();
+        }
     }
 
     public sealed record Group(string? Name, int Count)
@@ -223,6 +274,7 @@ public sealed partial class MainWindow : Window
         notes = notes.Where(n => n.Path != saved.Path).Append(saved).OrderBy(n => n.Path).ToArray();
         ShowNote(saved);
         Rebuild();
+        ShowToast("已保存记忆");
     }
 
     private async void SaveClick(object sender, RoutedEventArgs args) => await Run(Save);

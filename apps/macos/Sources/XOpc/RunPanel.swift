@@ -4,6 +4,7 @@ struct RunPanel: View {
     @Bindable var library: Library
     let key: RunKey
     let job: Job
+    let sessions: [TaskSession]
     @Environment(\.opcTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @LocalState private var confirmation: String?
@@ -89,6 +90,7 @@ struct RunPanel: View {
     private func review(_ action: String) -> some View {
         let retry = action == "retry"
         let approved = ApprovedPlan(job)
+        let ephemeral = SessionPolicy.ephemeral
         return VStack(alignment: .leading, spacing: 16) {
             Text(retry ? "确认重试未完成岗位" : "确认启动自动调度").font(.title2.bold())
             Text(job.title + "  ·  " + (Cooperation(rawValue: approved.mode)?.label ?? approved.mode)).font(.headline)
@@ -97,6 +99,7 @@ struct RunPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text("运行结束后，岗位成果与事件将以明文保存到工作区 .xopc/runs。共享目录前请核对敏感信息。")
                 .font(.callout).fixedSize(horizontal: false, vertical: true)
+            Text(SessionPolicy.notice(ephemeral)).font(.callout).fixedSize(horizontal: false, vertical: true)
             if retry { Text("已成功的岗位不再执行。请核实此前操作，避免重复。").foregroundStyle(.secondary) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -118,7 +121,7 @@ struct RunPanel: View {
                 Button(retry ? "确认重试" : "确认发送并执行") {
                     confirmation = nil
                     guard activePage, !library.busy else { return }
-                    library.scheduler.request(key, action: action, version: library.company.version, approved: approved)
+                    library.scheduler.request(key, action: action, version: library.company.version, approved: approved, ephemeral: ephemeral)
                 }.actionGlass()
             }
         }.padding(24).frame(width: 580).background(Atmosphere())
@@ -176,7 +179,12 @@ struct RunPanel: View {
             }
             usage(worker)
             if !worker.threadId.isEmpty {
-                Text("Thread  " + worker.threadId).font(.caption.monospaced()).textSelection(.enabled)
+                HStack {
+                    Text("Thread  " + worker.threadId).font(.caption.monospaced()).textSelection(.enabled)
+                    if let session = sessions.first(where: { $0.threadId == worker.threadId }) {
+                        SessionActions(library: library, session: session)
+                    }
+                }
             }
             if worker.status == "blocked", let predecessor = dependency(of: worker, in: run) {
                 Text("上游岗位未完成 · " + predecessor).foregroundStyle(.secondary)
@@ -211,11 +219,11 @@ struct RunPanel: View {
               let member = job.handoffs?.first(where: { $0.employeeId == worker.employeeId }) else { return }
         let previous = library.deliveries[worker.id] ?? member.result ?? ""
         if previous == worker.result || previous.hasSuffix("\n\n" + worker.result) {
-            library.notice = "该成果已在个人草稿或已保存内容中"
+            library.notice = Toast("该成果已在个人草稿或已保存内容中")
             return
         }
         library.deliveries[worker.id] = previous.isEmpty ? worker.result : previous + "\n\n" + worker.result
-        library.notice = "已采纳到" + worker.name + "的个人草稿。请在下方保存个人成果后汇总。"
+        library.notice = Toast("已采纳到" + worker.name + "的个人草稿。请在下方保存个人成果后汇总。")
         library.warning = nil
     }
 

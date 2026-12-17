@@ -15,7 +15,17 @@ STANDIN = r'''
 import json, os, pathlib, re, sys, time, uuid
 P = pathlib.Path
 args = sys.argv[1:]
-assert args[0] == "exec" and "--json" in args and "--ephemeral" in args
+if args[0] == "app-server":
+    for line in sys.stdin:
+        msg=json.loads(line)
+        if msg.get("method")=="thread/name/set":
+            assert msg["params"]["name"].startswith("xopc · T")
+            print(json.dumps({"id":msg["id"],"result":{}}),flush=True)
+            break
+    sys.exit(0)
+assert args[0] == "exec" and "--json" in args
+assert ("--ephemeral" in args) == (P(__file__).parent/"temporary").exists()
+assert "--ignore-user-config" in args
 assert args[args.index("--sandbox")+1] == "read-only"
 output = P(args[args.index("--output-last-message")+1])
 prompt = sys.stdin.read()
@@ -101,6 +111,27 @@ class Scheduler(unittest.TestCase):
             time.sleep(.025)
         self.fail("timeout")
 
+    def sessions(self):
+        return call(op="sessions", root=str(self.root), id=self.task)["sessions"]
+
+    def test_temporary_retry_does_not_index_or_erase_threads(self):
+        self.assign("sequence")
+        self.assertIn("error", self.request("start", ephemeral="false"))
+        fail = self.base/"fail-1"
+        fail.touch()
+        self.request("start")
+        first = self.wait()
+        links = self.sessions()
+        self.assertEqual(len(links), 2)
+        self.assertEqual({x["employeeId"] for x in links}, set(self.members[:2]))
+        fail.unlink()
+        (self.base/"temporary").touch()
+        self.request("retry", runId=first["runId"], ephemeral=True)
+        after = self.wait()
+        self.assertEqual(after["status"], "succeeded")
+        self.assertEqual(self.sessions(), links)
+        self.assertFalse(any(w["threadId"] for w in after["workers"][1:]))
+
     def test_failed_event_wins_over_zero_exit(self):
         self.assign("sequence")
         (self.base/"partial").touch()
@@ -171,6 +202,10 @@ class Scheduler(unittest.TestCase):
                 done = self.wait()
                 self.assertEqual(done["status"],"succeeded")
                 self.assertEqual(file.read_bytes(),before)
+                links = self.sessions()
+                self.assertEqual(len(links), 4)
+                self.assertEqual({x["threadId"] for x in links}, {w["threadId"] for w in done["workers"]})
+                self.assertTrue(all(x["kind"] == "employee" for x in links))
                 for key in ("pid","threadId"):
                     values = {w[key] for w in done["workers"]}
                     self.assertTrue(all(values))

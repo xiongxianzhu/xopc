@@ -51,41 +51,45 @@ enum LogoCodec {
     }
 }
 
-struct CompanyLogo: View {
+struct RoundAvatar: View {
     let name: String
     let logo: String
     let size: CGFloat
+    var label = "公司标志"
 
     var body: some View {
         Group {
             if let picture = LogoCodec.preview(logo) {
                 Image(decorative: picture, scale: 1)
-                    .resizable().scaledToFit()
-                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: size * 0.2))
+                    .resizable().scaledToFill()
+                    .background(Color.primary.opacity(0.04))
             } else {
                 Text(name.isEmpty ? "x" : String(name.prefix(1)))
                     .font(.system(size: size * 0.44, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: size, height: size).brandGlass(size / 2)
             }
-        }.frame(width: size, height: size).accessibilityLabel("公司标志")
+        }.frame(width: size, height: size).clipShape(Circle()).accessibilityLabel(label)
     }
 }
 
 struct LogoEditor: View {
     @Bindable var library: Library
+    private var employee: Bool { library.form.action == "employee" }
+    private var label: String { employee ? "员工头像" : "公司标志" }
+    private var image: Binding<String> { employee ? $library.form.avatar : $library.form.logo }
 
     var body: some View {
         HStack(spacing: 20) {
-            CompanyLogo(name: library.form.company, logo: library.form.logo, size: 84)
+            RoundAvatar(name: employee ? library.form.name : library.form.company, logo: image.wrappedValue, size: 84, label: label)
             VStack(alignment: .leading, spacing: 10) {
-                Text("公司 LOGO").font(.headline)
-                Text("PNG 或 JPG，等比缩放至 256 × 256，保存公司后生效。")
+                Text(employee ? label : "公司 LOGO").font(.headline)
+                Text("PNG 或 JPG，等比缩放至 256 × 256，保存后生效。")
                     .foregroundStyle(.secondary)
                 HStack {
-                    IconButton(library.form.logo.isEmpty ? "选择公司标志" : "更换公司标志", "photo", action: choose)
-                    IconButton("恢复默认标志", "arrow.uturn.backward") { library.form.logo = ""; library.warning = nil }
-                        .disabled(library.form.logo.isEmpty)
+                    IconButton((image.wrappedValue.isEmpty ? "选择" : "更换") + label, "photo", action: choose)
+                    IconButton(employee ? "恢复默认头像" : "恢复默认标志", "arrow.uturn.backward") { image.wrappedValue = ""; library.warning = nil }
+                        .disabled(image.wrappedValue.isEmpty)
                 }
             }
         }.padding(.vertical, 10)
@@ -103,6 +107,6 @@ struct LogoEditor: View {
             return
         }
         library.warning = nil
-        library.form.logo = encoded
+        image.wrappedValue = encoded
     }
 }

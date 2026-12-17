@@ -26,6 +26,7 @@ public sealed partial class MainWindow
         private readonly string root;
         private readonly Assignment task;
         private readonly Func<bool> manualBusy;
+        private readonly Action refreshSessions;
         private readonly Dictionary<string, Delivery> deliveries;
         private readonly Dictionary<string, WorkerRow> rows = new();
         private readonly CancellationTokenSource lifetime = new();
@@ -45,11 +46,12 @@ public sealed partial class MainWindow
         public bool Locked => writing || Active || (loading && current == null);
         public StackPanel Panel { get; } = new() { Spacing = 10 };
 
-        public Scheduler(MainWindow owner, Assignment task, List<Delivery> editors, Func<bool> manualBusy)
+        public Scheduler(MainWindow owner, Assignment task, List<Delivery> editors, Func<bool> manualBusy, Action refreshSessions)
         {
             this.owner = owner;
             this.task = task;
             this.manualBusy = manualBusy;
+            this.refreshSessions = refreshSessions;
             root = owner.root!;
             deliveries = editors.DistinctBy(d => d.Handoff.EmployeeId)
                 .ToDictionary(d => d.Handoff.EmployeeId);
@@ -136,7 +138,8 @@ public sealed partial class MainWindow
                 return;
             }
             delivery.Editor.Text = worker.Result;
-            row.Notice.Text = "已填入个人草稿，尚未保存。";
+            row.Notice.Text = "";
+            owner.ShowToast("已填入个人草稿，尚未保存");
             delivery.Editor.StartBringIntoView();
         }
 
@@ -195,6 +198,7 @@ public sealed partial class MainWindow
                 if (action is "start" or "retry")
                 {
                     request["version"] = owner.company.Version;
+                    request["ephemeral"] = owner.preferences.Ephemeral;
                     // Match the immutable preview exactly, including employee order.
                     request["approved"] = new
                     {
@@ -222,7 +226,9 @@ public sealed partial class MainWindow
                         ClearRun();
                         throw new IOException("返回的任务或岗位与本次运行不符，已停止更新。");
                     }
+                    bool wasActive = Active;
                     current = response;
+                    if (!Active && (wasActive || action is "start" or "retry")) refreshSessions();
                     archiveNotice.Text = ArchiveWarning(response);
                     foreach (var worker in response.Workers) rows[worker.EmployeeId].Refresh(worker);
                     // Prepend in sequence order, retaining the reader’s position in older events.

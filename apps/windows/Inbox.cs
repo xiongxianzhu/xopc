@@ -25,6 +25,7 @@ public sealed partial class MainWindow
             backgrounded = false;
             inboxPending = root != null;
             CheckInboxWhenIdle();
+            RefreshTasksIfChanged();
         };
         Closed += (_, _) => { closing = true; workspaceEpoch++; };
     }

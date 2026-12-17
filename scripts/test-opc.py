@@ -55,6 +55,82 @@ class CompanyABI(unittest.TestCase):
         self.assertEqual(task, self.state["tasks"][0])
         return task["id"]
 
+    def test_employee_category_defaults_for_legacy_records(self):
+        groups = {
+            "xdev": "pm architect designer frontend backend qa reviewer",
+            "xdrama": ("producer novelist screenwriter director character-designer scene-designer "
+                       "storyboard video-prompter composer editor film-reviewer"),
+            "general": "analyst artist automation growth ops researcher strategy writer",
+        }
+        expected = {f"xteam-{slug}": group for group, members in groups.items()
+                    for slug in members.split()}
+        self.assertEqual({t["id"]: t["category"] for t in self.state["templates"]}, expected)
+        for role in ["架构师", "编剧", "品牌美术", "自定义岗位"]:
+            self.write("employee", id="", name="同名员工", role=role, prompt="核对分类")
+        before = self.file.read_bytes()
+        self.assertTrue(all("category" not in e for e in json.loads(before)["employees"]))
+        employees = self.request("load")["state"]["employees"]
+        self.assertEqual([e["category"] for e in employees],
+                         ["xdev", "xdrama", "general", "general"])
+        self.assertEqual(self.file.read_bytes(), before)
+
+    def test_employee_category_changes_are_scoped_to_id(self):
+        profile = dict(name="小林", role="架构师", prompt="复核架构")
+        self.write("employee", id="", **profile)
+        self.write("employee", id="", **profile, category="general")
+        first, second = self.state["employees"]
+        self.assertEqual((first["category"], second["category"]), ("xdev", "general"))
+        for invalid in ["", "XDEV", "other", None, 1]:
+            self.reject("employee", id=second["id"], **profile, category=invalid)
+        self.write("employee", id=second["id"], **profile, category="xdrama")
+        self.write("employee", id=second["id"], **dict(profile, name="新名称"))
+        self.assertEqual(self.state["employees"][0], first)
+        edited = self.state["employees"][1]
+        self.assertEqual((edited["id"], edited["name"], edited["category"]),
+                         (second["id"], "新名称", "xdrama"))
+        self.write("dismiss", id=first["id"])
+        self.assertEqual(self.state["employees"], [edited])
+
+    def test_hire_dismiss_and_rehire(self):
+        profile = dict(id="", name="小陈", role="架构师", prompt="复核接口契约")
+        self.write("employee", **profile)
+        employee = self.state["employees"][0]["id"]
+        self.reject("dismiss", id=employee, version=0)
+        self.write("dismiss", id=employee)
+        self.assertEqual(self.state["employees"], [])
+        self.assertNotIn(employee, self.state.get("dismissedEmployees", {}))
+        self.reject("dismiss", id=employee)
+        self.write("employee", **profile)
+        replacement = self.state["employees"][0]["id"]
+        self.assertNotEqual(replacement, employee)
+        self.write("assign", title="检查接口", brief="核对请求参数",
+                   targetType="employee", targetId=replacement)
+        self.reject("dismiss", id=replacement)
+        self.write("submit", id=self.state["tasks"][0]["id"], result="已核对")
+        submitted = self.state["tasks"][0]
+        self.write("dismiss", id=replacement)
+        self.assertEqual(self.state["employees"], [])
+        self.assertEqual(self.state["dismissedEmployees"][replacement], profile["name"])
+        self.assertEqual(self.state["tasks"][0], submitted)
+        self.write("accept", id=submitted["id"], experience="优先核对必填字段")
+        self.assertEqual(self.state["tasks"][0]["status"], "accepted")
+        self.write("employee", **profile)
+        self.assertNotIn(self.state["employees"][0]["id"], {employee, replacement})
+        self.assertEqual(self.state["tasks"][0]["targetId"], replacement)
+
+    def test_dismiss_respects_team_and_pending_handoffs(self):
+        key = self.assign()
+        team = self.state["teams"][0]
+        lead, member = team["members"]
+        self.write("team", id=team["id"], name=team["name"], lead=lead, members=[lead])
+        self.reject("dismiss", id=member)
+        self.write("submit", id=key, result="审校完成")
+        self.reject("dismiss", id=lead)
+        self.write("dismiss", id=member)
+        self.assertEqual([person["id"] for person in self.state["employees"]], [lead])
+        self.write("accept", id=key, experience="核实标题")
+        self.assertIn(member, [row["employeeId"] for row in self.state["tasks"][0]["handoffs"]])
+
     def test_skills_modes_references_and_delivery(self):
         previous = self.assign()
         team = self.state["teams"][0]

@@ -13,9 +13,10 @@ struct MCPConfiguration {
 
     let workspace: String
     let project: String
-    let writable: Bool
     let format: Format
     let command: String
+    var client: String?
+    var editable = false
 
     static var bundledCommand: String {
         Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/xopc-mcp").path
@@ -41,8 +42,11 @@ struct MCPConfiguration {
             throw NSError(domain: "xopc.mcp", code: 1, userInfo: [NSLocalizedDescriptionKey: projectError])
         }
         var args = ["--workspace", workspace]
+        if let target = format == .codex ? "codex" : client {
+            args += ["--client", target == "trae_cn" ? "trae" : target]
+        }
         if !project.isEmpty { args += ["--project", project] }
-        if writable { args.append("--allow-write") }
+        if editable { args.append("--allow-edit") }
         switch format {
         case .codex:
             let values = args.map(Self.tomlLiteral).joined(separator: ", ")

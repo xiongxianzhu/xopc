@@ -134,6 +134,18 @@
    <Style x:Key="Metadata" TargetType="TextBlock">
     <Setter Property="Foreground" Value="{ThemeResource MutedInk}"/>
    </Style>
+   <Style x:Key="ToastBubble" TargetType="Border">
+    <Setter Property="Background" Value="{ThemeResource FocusBase}"/>
+    <Setter Property="CornerRadius" Value="20"/>
+    <Setter Property="Padding" Value="18,10"/>
+   </Style>
+   <Style x:Key="ToastText" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{ThemeResource FocusInk}"/>
+    <Setter Property="TextAlignment" Value="Center"/>
+    <Setter Property="MaxLines" Value="3"/>
+    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    <Setter Property="AutomationProperties.LiveSetting" Value="Polite"/>
+   </Style>
    <Style x:Key="AlertLabel" TargetType="TextBlock">
     <Setter Property="Foreground" Value="{ThemeResource Problem}"/>
    </Style>

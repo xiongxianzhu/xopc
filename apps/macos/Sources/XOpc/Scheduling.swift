@@ -49,11 +49,12 @@ struct RunRequest: Encodable, Sendable {
     let version: Int?
     let runId: String?
     var approved: ApprovedPlan? = nil
+    var ephemeral: Bool?
 }
 
 extension Job {
     var schedulable: Bool {
-        guard let handoffs, !handoffs.isEmpty else { return false }
+        guard deliverySource == nil, let handoffs, !handoffs.isEmpty else { return false }
         return handoffs.allSatisfy { !($0.employeeId ?? "").isEmpty && !$0.instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 }
@@ -85,8 +86,8 @@ final class Scheduler {
         request(key, action: "poll")
     }
 
-    func request(_ key: RunKey, action: String, version: Int? = nil, approved: ApprovedPlan? = nil) {
-        if ["start", "retry"].contains(action) && approved == nil { return }
+    func request(_ key: RunKey, action: String, version: Int? = nil, approved: ApprovedPlan? = nil, ephemeral: Bool? = nil) {
+        if ["start", "retry"].contains(action) && (approved == nil || ephemeral == nil) { return }
         var state = self[key]
         guard state.command == nil else { return }
         if action == "cancel" {
@@ -101,7 +102,7 @@ final class Scheduler {
         let previous = state.run?.runId
         let known = action == "cancel" || (action == "poll" && state.run?.active == true) ? previous : nil
         let request = RunRequest(root: key.root, id: key.id, action: action,
-                                 version: version, runId: action == "retry" ? previous : known, approved: approved)
+                                 version: version, runId: action == "retry" ? previous : known, approved: approved, ephemeral: ephemeral)
         Task {
             var failures = 0
             var next = request

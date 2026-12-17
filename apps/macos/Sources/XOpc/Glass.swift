@@ -186,17 +186,10 @@ struct WritingSurface: ViewModifier {
     func body(content: Content) -> some View {
         let surface = scheme == .dark ? graphiteCard : .white
         content
-            .padding(.trailing, 20)
             .background(surface, in: RoundedRectangle(cornerRadius: radius))
             .overlay {
                 RoundedRectangle(cornerRadius: radius).fill(theme.sample.opacity(focused ? 0.09 : 0))
                     .allowsHitTesting(false)
-            }
-            .overlay(alignment: .topTrailing) {
-                if focused {
-                    Image(systemName: "pencil.circle.fill").foregroundStyle(theme.accent(scheme))
-                        .padding(10).allowsHitTesting(false).accessibilityHidden(true)
-                }
             }
     }
 }

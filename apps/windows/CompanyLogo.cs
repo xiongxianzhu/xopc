@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Xaml.Shapes;
 using Windows.Graphics.Imaging;
 using Windows.Storage;
 using Windows.Storage.Pickers;
@@ -24,6 +25,7 @@ public sealed partial class MainWindow
         // Each request has its own detached image. Switching libraries removes
         // the old controls immediately, even when decoding is still in flight.
         host.Children.Clear();
+        host.CornerRadius = new CornerRadius(host.Width / 2);
         string text = name.Trim();
         var initial = Label(text.Length == 0 ? "?" : StringInfo.GetNextTextElement(text), host.Width * .48);
         initial.HorizontalAlignment = HorizontalAlignment.Center;
@@ -31,7 +33,7 @@ public sealed partial class MainWindow
         initial.Style = Skin("LogoInitial");
         host.Children.Add(initial);
         if (string.IsNullOrEmpty(encoded) || encoded.Length > MaxLogoLength) return;
-        var image = new Image { Stretch = Stretch.Uniform };
+        var image = new Ellipse { Width = host.Width, Height = host.Height };
         host.Children.Add(image);
         try
         {
@@ -46,7 +48,7 @@ public sealed partial class MainWindow
             stream.Seek(0);
             var bitmap = new BitmapImage { DecodePixelWidth = LogoEdge };
             await bitmap.SetSourceAsync(stream);
-            image.Source = bitmap;
+            image.Fill = new ImageBrush { ImageSource = bitmap, Stretch = Stretch.UniformToFill };
             initial.Visibility = Visibility.Collapsed;
         }
         catch (Exception) { /* The first character remains visible for invalid images. */ }
@@ -93,25 +95,23 @@ public sealed partial class MainWindow
         return Convert.ToBase64String(bytes);
     }
 
-    private Task EditCompany()
+    private (StackPanel Panel, Func<string> Value, Func<bool> Picking) ImagePicker(TextBox name, string logo, string label)
     {
-        var name = Field("公司名称", company.Company);
-        var direction = Field("公司方向", company.Direction);
-        var goal = Field("公司目标", company.Goal, true);
-        var rules = Field("协作规则", company.Rules, true);
-        var initial = (name.Text, direction.Text, goal.Text, rules.Text, company.Logo);
-        string logo = company.Logo;
         bool picking = false;
-        var preview = new Grid { Width = 92, Height = 92, CornerRadius = new CornerRadius(20),
+        var preview = new Grid { Width = 92, Height = 92,
             Style = Skin("Sheet"), HorizontalAlignment = HorizontalAlignment.Left };
         var status = Label("PNG 或 JPEG · 自动适配 256 × 256", 13);
-        var choose = new Button { Content = "更换标志" };
-        void Preview() => DisplayLogo(preview, name.Text, logo);
+        var choose = new Button();
+        void Preview()
+        {
+            choose.Content = (logo.Length == 0 ? "选择" : "更换") + label;
+            DisplayLogo(preview, name.Text, logo);
+        }
         var reset = ActionButton("恢复默认", () =>
         {
             logo = "";
             Preview();
-            status.Text = "保存后使用公司名称首字。";
+            status.Text = label == "头像" ? "保存后使用姓名首字。" : "保存后使用公司名称首字。";
         });
         name.TextChanged += (_, _) => { if (logo.Length == 0) Preview(); };
         choose.Click += async (_, _) =>
@@ -129,7 +129,8 @@ public sealed partial class MainWindow
                 status.Text = "正在处理图片…";
                 logo = await EncodeLogo(file);
                 Preview();
-                status.Text = "已生成预览，保存后生效。";
+                status.Text = $"保存后使用当前{label}。";
+                ShowToast($"已生成{label}预览，保存后生效");
             }
             catch (Exception ex) { status.Text = "图片处理失败，请重试。" + ex.Message; }
             finally { picking = false; choose.IsEnabled = reset.IsEnabled = true; }
@@ -138,8 +139,23 @@ public sealed partial class MainWindow
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         actions.Children.Add(choose);
         actions.Children.Add(reset);
-        return Form("公司资料", "保存", [preview, actions, status, name, direction, goal, rules],
-            () => Write("company", new { company = name.Text, logo, direction = direction.Text, goal = goal.Text, rules = rules.Text }),
-            processing: () => picking, dirty: () => initial != (name.Text, direction.Text, goal.Text, rules.Text, logo));
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(preview);
+        panel.Children.Add(actions);
+        panel.Children.Add(status);
+        return (panel, () => logo, () => picking);
+    }
+
+    private Task EditCompany()
+    {
+        var name = Field("公司名称", company.Company);
+        var direction = Field("公司方向", company.Direction);
+        var goal = Field("公司目标", company.Goal, true);
+        var rules = Field("协作规则", company.Rules, true);
+        var initial = (name.Text, direction.Text, goal.Text, rules.Text, company.Logo);
+        var picker = ImagePicker(name, company.Logo, "标志");
+        return Form("公司资料", "保存", [picker.Panel, name, direction, goal, rules],
+            () => Write("company", new { company = name.Text, logo = picker.Value(), direction = direction.Text, goal = goal.Text, rules = rules.Text }),
+            processing: picker.Picking, dirty: () => initial != (name.Text, direction.Text, goal.Text, rules.Text, picker.Value()));
     }
 }

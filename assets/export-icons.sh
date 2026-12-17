@@ -4,13 +4,14 @@ cd "$(dirname "$0")/.."
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/xopc-icons.XXXXXX")"
 setdir="$tmp/xopc.iconset"
 mkdir "$setdir"
-sips -s format png assets/xopc.svg --out "$tmp/1024.png" >/dev/null
+# macOS uses a padded canvas. Windows uses the full rounded tile.
+cp assets/prism/xopc.png "$tmp/1024.png"
 for n in 16 20 24 32 40 48 64 96 128 256 512; do
   sips -Z "$n" "$tmp/1024.png" --out "$tmp/$n.png" >/dev/null
 done
 for n in 16 32 128 256 512; do
-  cp "$tmp/$n.png" "$setdir/icon_${n}x${n}.png"
-  cp "$tmp/$((n*2)).png" "$setdir/icon_${n}x${n}@2x.png"
+  sips -Z "$n" assets/prism/mac.png --out "$setdir/icon_${n}x${n}.png" >/dev/null
+  sips -Z "$((n*2))" assets/prism/mac.png --out "$setdir/icon_${n}x${n}@2x.png" >/dev/null
 done
 iconutil -c icns "$setdir" -o apps/macos/xopc.icns
 python3 - "$tmp" <<'PY'

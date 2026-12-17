@@ -2,6 +2,14 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
  <Grid x:Name="Shell" RequestedTheme="Light" Background="{ThemeResource CanvasFill}" RowDefinitions="Auto,*,Auto">
+  <Grid.Resources>
+   <DataTemplate x:Key="BrandMark">
+    <StackPanel Orientation="Horizontal" Spacing="10">
+     <Image Source="ms-appx:///Assets/xopc.png" Width="30" Height="30" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"/>
+     <TextBlock Text="{Binding}" VerticalAlignment="Center" Foreground="{ThemeResource Pine}" FontWeight="Bold" FontSize="18"/>
+    </StackPanel>
+   </DataTemplate>
+  </Grid.Resources>
   <Grid.KeyboardAccelerators>
    <KeyboardAccelerator Key="S" Modifiers="Control" Invoked="Shortcut"/>
    <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="Shortcut"/>
@@ -12,7 +20,7 @@
     <FontIcon x:Name="RailIcon" Glyph="&#xE700;" FontSize="16"/>
    </Button>
    <StackPanel Grid.Column="1" Margin="12,0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
-    <TextBlock Text="◈  xopc" Foreground="{ThemeResource Pine}" FontWeight="Bold" FontSize="18"/>
+    <ContentPresenter x:Name="ToolbarBrand" Content="xopc" ContentTemplate="{StaticResource BrandMark}"/>
     <TextBlock x:Name="Breadcrumb" VerticalAlignment="Center" Foreground="{ThemeResource MutedInk}" TextTrimming="CharacterEllipsis"/>
    </StackPanel>
    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
@@ -31,10 +39,10 @@
   <Grid x:Name="Office" Grid.Row="1" ColumnDefinitions="220,*" Visibility="Collapsed">
    <Grid x:Name="OfficeRail" Width="208" HorizontalAlignment="Left" Grid.ColumnSpan="2" Style="{StaticResource Rail}" Margin="12,12,0,0" CornerRadius="24" Padding="14,24" RowDefinitions="Auto,*,Auto">
     <StackPanel Spacing="6">
-     <TextBlock Text="公司空间" Foreground="{ThemeResource Ink}" FontSize="18" FontWeight="SemiBold" Margin="10,0"/>
+     <ContentPresenter Content="xopc" ContentTemplate="{StaticResource BrandMark}" Margin="8,0,8,6"/>
      <Button x:Name="CompanyName" Click="Rename" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,6">
       <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-       <Grid x:Name="RailLogo" Width="32" Height="32" Background="{ThemeResource SheetFill}" CornerRadius="10"/>
+       <Grid x:Name="RailLogo" Width="32" Height="32" Background="{ThemeResource SheetFill}"/>
        <TextBlock Grid.Column="1" x:Name="CompanyLabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
       </Grid>
      </Button>
@@ -87,8 +95,8 @@
    </Grid>
    <Grid Grid.Column="1" x:Name="OfficeContent" Padding="32,24" RowDefinitions="Auto,Auto,*" RowSpacing="18">
     <Grid ColumnDefinitions="Auto,*,Auto">
-     <Button x:Name="HomeBrand" Click="Rename" Margin="0,0,12,0" Padding="0" AutomationProperties.Name="编辑公司资料" ToolTipService.ToolTip="编辑公司资料">
-      <Grid x:Name="HomeLogo" Width="46" Height="46" CornerRadius="14" Background="{ThemeResource SheetFill}"/>
+     <Button x:Name="HomeBrand" Click="Rename" Width="44" Height="44" Margin="0,0,12,0" Padding="2" Background="Transparent" AutomationProperties.Name="编辑公司资料" ToolTipService.ToolTip="编辑公司资料">
+      <Grid x:Name="HomeLogo" Width="40" Height="40" Background="{ThemeResource SheetFill}"/>
      </Button>
      <TextBlock Grid.Column="1" VerticalAlignment="Center" x:Name="Heading" Foreground="{ThemeResource Ink}" FontSize="26" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
      <Button x:Name="Create" Grid.Column="2" Click="CreateItem" Style="{StaticResource IconPrimary}" AutomationProperties.Name="新建任务" ToolTipService.ToolTip="新建任务"><FontIcon Glyph="&#xE710;" FontSize="17"/></Button>
@@ -101,7 +109,7 @@
   </Grid>
   <Grid x:Name="Workspace" Grid.Row="1" ColumnDefinitions="220,2*,4*" Visibility="Collapsed">
    <Grid x:Name="MemoryRail" Width="208" HorizontalAlignment="Left" Grid.ColumnSpan="3" Style="{StaticResource Rail}" Margin="12,12,0,0" CornerRadius="24" Padding="14,24" RowDefinitions="Auto,Auto,*,Auto">
-    <TextBlock Text="记忆库" Foreground="{ThemeResource Ink}" FontWeight="SemiBold" FontSize="18" Margin="8,0"/>
+    <ContentPresenter Content="xopc" ContentTemplate="{StaticResource BrandMark}" Margin="8,0"/>
     <TextBlock x:Name="Vault" Grid.Row="1" Foreground="{ThemeResource MutedInk}" TextTrimming="CharacterEllipsis" Margin="8,14"/>
     <ListView x:Name="Projects" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True" ContainerContentChanging="RealizeRow" ItemContainerStyle="{StaticResource MemoryRow}"
               AutomationProperties.Name="项目筛选" ItemClick="Filter">
@@ -128,7 +136,10 @@
      <Button x:Name="ClearQuery" Grid.Column="1" Style="{StaticResource IconAction}" AutomationProperties.Name="清除搜索" ToolTipService.ToolTip="清除搜索"><FontIcon Glyph="&#xE711;" FontSize="17"/></Button>
      <Button Grid.Column="2" Click="New" Style="{StaticResource IconAction}" AutomationProperties.Name="新建记忆" ToolTipService.ToolTip="新建记忆"><FontIcon Glyph="&#xE710;" FontSize="17"/></Button>
     </Grid>
-    <TextBlock Grid.Row="1" x:Name="Summary" TextWrapping="Wrap" Foreground="{ThemeResource MutedInk}"/>
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+     <TextBlock x:Name="Summary" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource MutedInk}"/>
+     <Button Grid.Column="1" Click="MemoryGit" Content="Git 同步" Style="{StaticResource Capsule}"/>
+    </Grid>
     <ListView Grid.Row="2" x:Name="Results" SelectionMode="None" IsItemClickEnabled="True" ContainerContentChanging="RealizeRow" ItemContainerStyle="{StaticResource MemoryRow}"
               AutomationProperties.Name="记忆列表" ItemClick="Open">
      <ListView.ItemTemplate>
@@ -148,7 +159,7 @@
      <TextBox x:Name="Location" PlaceholderText="相对路径，如 项目/想法.md" BorderThickness="0"
               AutomationProperties.Name="文件路径" TextChanged="Changed"/>
      <TextBlock Grid.Column="1" x:Name="State" VerticalAlignment="Center" Foreground="{ThemeResource MutedInk}"/>
-     <Button Grid.Column="2" x:Name="SaveButton" Click="SaveClick" Style="{StaticResource IconPrimary}" AutomationProperties.Name="保存记忆" ToolTipService.ToolTip="保存记忆"><FontIcon Glyph="&#xE74E;" FontSize="17"/></Button>
+     <Button Grid.Column="2" x:Name="SaveButton" Click="SaveClick" Style="{StaticResource IconPrimary}" AutomationProperties.Name="保存记忆" ToolTipService.ToolTip="保存记忆"><FontIcon Glyph="&#xE73E;" FontSize="17"/></Button>
     </Grid>
     <TextBox x:Name="Body" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" FontSize="16"
              Background="{ThemeResource SheetFill}" BorderThickness="0" Padding="8" TextChanged="Changed"
@@ -157,5 +168,6 @@
    </Grid>
   </Grid>
   <TextBlock x:Name="Message" Foreground="{ThemeResource Ink}" Grid.Row="2" Margin="18,6" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+  <Canvas x:Name="WindowToasts" Grid.Row="1" IsHitTestVisible="False" SizeChanged="ResizeToasts"/>
  </Grid>
 </Window>

@@ -60,6 +60,7 @@ public sealed partial class MainWindow
     private double Target => preferences.Sidebar ? FullRail : 0;
     private void LayoutRail(double width)
     {
+        ToolbarBrand.Visibility = width > 0 && root != null ? Visibility.Collapsed : Visibility.Visible;
         offset = width;
         officeSlide.X = memorySlide.X = width - FullRail;
         Office.ColumnDefinitions[0].Width = Workspace.ColumnDefinitions[0].Width = new GridLength(width);

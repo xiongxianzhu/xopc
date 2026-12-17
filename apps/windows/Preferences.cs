@@ -14,7 +14,21 @@ namespace XOpc;
 
 public sealed partial class MainWindow
 {
-    private record Preferences(bool Sidebar = true, bool Motion = true, string Theme = "ocean", string Appearance = "light");
+    private const string DefaultPrefix = "xopc";
+    private const string PrefixError = "请输入 1–20 位小写字母或数字，组间可用单个连字符。";
+
+    private static bool ValidAgentPart(string value, int limit) =>
+        value.Length > 0 && value.Length <= limit && Regex.IsMatch(value, @"\A[a-z0-9]+(?:-[a-z0-9]+)*\z");
+
+    private static string? NormalizePrefix(string? input)
+    {
+        if (string.IsNullOrEmpty(input)) return null;
+        var value = input.EndsWith('-') ? input[..^1] : input;
+        return ValidAgentPart(value, 20) ? value : null;
+    }
+
+    private record Preferences(bool Sidebar = true, bool Motion = true, string Theme = "ocean", string Appearance = "light",
+        string RolePrefix = DefaultPrefix, string? LastWorkspace = null, bool CloseToTray = true, bool Ephemeral = false);
     private Preferences preferences = new();
     private static readonly string settingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "xopc", "settings.json");
@@ -30,6 +44,7 @@ public sealed partial class MainWindow
         {
             if (File.Exists(settingsPath))
                 preferences = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(settingsPath)) ?? new();
+            preferences = preferences with { RolePrefix = NormalizePrefix(preferences.RolePrefix) ?? DefaultPrefix };
         }
         catch (Exception)
         {
@@ -55,7 +70,18 @@ public sealed partial class MainWindow
 
     private async void Settings(object sender, RoutedEventArgs args) => await Run(async () =>
     {
+        var prefix = Field("Agent 名称前缀", preferences.RolePrefix);
+        var example = Label("", 13);
+        void PreviewPrefix() => example.Text = NormalizePrefix(prefix.Text) is string value
+            ? $"示例　{value}-architect　·　下次同步员工时生效" : PrefixError;
+        prefix.TextChanged += (_, _) => PreviewPrefix();
+        PreviewPrefix();
+        var reset = ActionButton("恢复默认前缀 xopc", () => prefix.Text = DefaultPrefix);
         var sidebar = new ToggleSwitch { Header = "展开侧栏", IsOn = preferences.Sidebar };
+        var tray = new ToggleSwitch { Header = "关闭窗口时最小化到系统托盘", IsOn = preferences.CloseToTray,
+            OnContent = "保留在托盘，右键可退出", OffContent = "退出应用" };
+        var ephemeral = new ToggleSwitch { Header = "使用临时 ChatGPT 会话", IsOn = preferences.Ephemeral,
+            OnContent = "临时会话", OffContent = "持久会话" };
         var motion = new ToggleSwitch { Header = "界面动效", IsOn = preferences.Motion };
         var appearance = NormalizeAppearance(preferences.Appearance);
         var appearancePicker = AppearancePicker(appearance, value =>
@@ -73,13 +99,18 @@ public sealed partial class MainWindow
         {
             await Form("设置", "保存", [Label("外观", 17), appearancePicker,
                 Label("主题色", 17), palette, sidebar, motion,
-                Label(ui.AnimationsEnabled ? "系统关闭动画时，界面将直接切换。" : "系统动画已关闭，当前不播放动效。", 13)],
+                Label(ui.AnimationsEnabled ? "系统关闭动画时，界面将直接切换。" : "系统动画已关闭，当前不播放动效。", 13),
+                tray, ephemeral, Label("持久会话会在本机保留指令与结果，可从任务详情继续对话。临时模式只影响后续执行，不删除已有会话或运行记录。", 13),
+                prefix, example, reset],
                 () =>
                 {
-                    var next = new Preferences(sidebar.IsOn, motion.IsOn, selected.Id, appearance);
+                    var value = NormalizePrefix(prefix.Text) ?? throw new ArgumentException(PrefixError);
+                    var next = preferences with { Sidebar = sidebar.IsOn, Motion = motion.IsOn, Theme = selected.Id,
+                        Appearance = appearance, RolePrefix = value, CloseToTray = tray.IsOn, Ephemeral = ephemeral.IsOn };
                     SavePreferences(next);
                     preferences = next;
                     SetSidebar(true);
+                    ShowToast("已保存设置");
                     return Task.CompletedTask;
                 });
         }

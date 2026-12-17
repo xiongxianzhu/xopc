@@ -4,7 +4,8 @@ import SwiftUI
 final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let library = Library()
     private var window: NSWindow!
-    private var closeApproved = false
+    private lazy var statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    static let quitOnCloseKey = "xopc.quitOnClose"
 
     static func main() {
         let app = NSApplication.shared
@@ -52,13 +53,58 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.contentView = view
+        let sidebar = NSTitlebarAccessoryViewController()
+        sidebar.layoutAttribute = .left
+        let toggle = NSHostingView(rootView: SidebarToggle(library: library))
+        toggle.sizingOptions = []
+        toggle.setFrameSize(NSSize(width: 40, height: 26))
+        sidebar.view = toggle
+        window.addTitlebarAccessoryViewController(sidebar)
         window.delegate = self
         window.center()
+        if let button = statusItem.button {
+            button.image = MenuBarIcon.image()
+            button.toolTip = "显示 xopc 主窗口，右键可退出"
+            button.setAccessibilityLabel("显示 xopc 主窗口")
+            button.target = self
+            button.action = #selector(statusClicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         if let folder = CommandLine.arguments.dropFirst().first(where: { $0.hasPrefix("/") }) {
             library.load(folder)
+        } else {
+            library.restoreWorkspace()
         }
+    }
+
+    @objc private func statusClicked(_ button: NSStatusBarButton) {
+        guard let event = NSApp.currentEvent,
+              event.type == .rightMouseUp || event.modifierFlags.contains(.control) else {
+            showWorkspace()
+            return
+        }
+        let menu = NSMenu()
+        menu.addItem(withTitle: "显示主窗口", action: #selector(showWorkspace), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "退出 xopc", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").target = NSApp
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY), in: button)
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showWorkspace()
+        return false
+    }
+
+    @objc private func showWorkspace() {
+        if NSApp.activationPolicy() == .accessory {
+            NSApp.setActivationPolicy(.regular)
+        }
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        NSApp.activate()
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
     }
 
     @objc func toggleSidebar() { NotificationCenter.default.post(name: .toggleSidebar, object: nil) }
@@ -75,17 +121,26 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func refresh() { if let folder = library.root { library.load(folder) } }
     @objc func find() { NotificationCenter.default.post(name: .findMemory, object: nil) }
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard library.mayClose() else { return false }
-        closeApproved = true
-        library.deliveries.removeAll()
-        library.form = library.baseline
-        library.creating = false
-        library.draft = library.selected?.content ?? ""
-        return true
+        if UserDefaults.standard.bool(forKey: Self.quitOnCloseKey) {
+            NSApp.terminate(nil)
+        } else if statusItem.isVisible, statusItem.button != nil {
+            // Only withdraw the running app from the Dock. macOS owns pinned shortcuts.
+            sender.orderOut(nil)
+            NSApp.setActivationPolicy(.accessory)
+        } else {
+            NSApp.hide(nil)
+        }
+        return false
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        closeApproved || library.mayClose() ? .terminateNow : .terminateCancel
+        if sender.isHidden || sender.activationPolicy() == .accessory {
+            let hasDraft = library.page == .memory ? library.dirty : library.officeDirty
+            if hasDraft || library.busy || library.scheduler.active || !library.scheduler.archiveFailures.isEmpty {
+                showWorkspace()
+            }
+        }
+        return library.mayClose() ? .terminateNow : .terminateCancel
     }
 }
 

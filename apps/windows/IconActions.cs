@@ -9,7 +9,7 @@ public sealed partial class MainWindow
 {
     private const string RefreshGlyph = "\uE72C";
     private const string CopyGlyph = "\uE8C8";
-    private const string SaveGlyph = "\uE74E";
+    private const string SaveGlyph = "\uE73E";
     private const string EditGlyph = "\uE70F";
     private const string ViewGlyph = "\uE7B3";
 

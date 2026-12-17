@@ -1,10 +1,32 @@
 import SwiftUI
 
+private struct StaffRowButton: ButtonStyle {
+    @Environment(\.isFocused) private var focused
+    @LocalState private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.68 : hovered ? 0.88 : 1)
+            .overlay(alignment: .leading) {
+                if focused {
+                    Image(systemName: "arrowtriangle.right.fill")
+                        .font(.system(size: 9)).foregroundStyle(.tint).padding(.leading, 4)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .onHover { hovered = $0 }
+    }
+}
+
 struct Office: View {
     @Bindable var l: Library
     @Environment(\.colorScheme) private var scheme
     @FocusState private var focus: String?
+    @LocalState private var addingMember = false
+    @LocalState private var lastHire: TimeInterval = 0
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @AppStorage(AgentNaming.key) private var prefix = AgentNaming.standard
     @AppStorage("xopc.motion") private var motion = true
     private var animate: Bool { motion && !reduced }
     private var c: Company { l.company }
@@ -21,7 +43,7 @@ struct Office: View {
                     IconButton("返回", "chevron.left") { l.navigate(l.page) }
                 }
                 if l.page == .home && !c.logo.isEmpty {
-                    CompanyLogo(name: c.company, logo: c.logo, size: 48).padding(.trailing, 5)
+                    RoundAvatar(name: c.company, logo: c.logo, size: 48).padding(.trailing, 5)
                 }
                 VStack(alignment: .leading, spacing: 5) {
                     if l.page == .home {
@@ -30,6 +52,14 @@ struct Office: View {
                     }
                     Text(l.page == .home ? c.company : l.page.rawValue)
                         .font(.system(size: 27, weight: .bold, design: .rounded)).lineLimit(1)
+                    if l.page == .skills {
+                        Text("~/.agents/skills").font(.callout.monospaced()).foregroundStyle(.secondary)
+                            .help(l.localSkills.directory ?? "~/.agents/skills")
+                    }
+                    if l.page == .staff && !editing {
+                        Text("员工是按岗位分工的子智能体（Sub Agent），可独立执行任务或加入团队。")
+                            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer()
                 if editing {
@@ -38,23 +68,24 @@ struct Office: View {
                         if ["assign", "submit", "accept"].contains(mode) {
                             Button(l.form.submitLabel, action: submit).actionGlass().disabled(l.submittingRun)
                         } else {
-                            IconButton(l.form.submitLabel, mode == "employee" && l.form.id.isEmpty ? "person.badge.plus" : "square.and.arrow.down", .primary, action: submit)
+                            IconButton(l.form.submitLabel, mode == "employee" && l.form.id.isEmpty ? "person.badge.plus" : "checkmark", .primary, action: submit)
                         }
                     }
-                } else {
+                } else if l.page == .skills {
+                    refreshSkills
+                    Button("导入技能", systemImage: "square.and.arrow.down") { l.localSkills.chooseImport(in: l) }
+                        .buttonStyle(Pill(active: true)).disabled(l.localSkills.scanning)
+                        .help("仅导入可信来源的技能目录或 ZIP，不运行脚本")
+                } else if l.page != .jobs || !c.tasks.isEmpty {
                     IconButton(createTitle, "plus", .primary) {
                         switch l.page {
-                        case .staff: l.navigate(.staff, Form(action: "employee"))
-                        case .skills: l.navigate(.skills, Form(action: "skill"))
+                        case .staff: l.navigate(.staff, Form(action: "employee", category: l.staffCategory ?? .general))
                         case .teams: l.navigate(.teams, Form(action: "team"))
-                        default: l.navigate(.jobs, Form(action: "assign"))
+                        default: newTask()
                         }
                     }
                 }
-            }
-            if let message = l.notice {
-                Label(message, systemImage: "checkmark.circle.fill").foregroundStyle(accent).textSelection(.enabled)
-            }
+            }.frame(minHeight: l.page == .jobs ? 40 : nil)
             if !editing && l.page != .home { filters.padding(8).pane(26) }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
@@ -78,7 +109,7 @@ struct Office: View {
     }
 
     private var createTitle: String {
-        switch l.page { case .staff: "自建员工"; case .skills: "新建技能"; case .teams: "新建团队"; default: "新建任务" }
+        switch l.page { case .staff: "自建员工"; case .teams: "新建团队"; default: "新建任务" }
     }
 
     func input(_ label: String, _ value: Binding<String>, multiline: Bool = false) -> some View {
@@ -104,7 +135,7 @@ struct Office: View {
             Image(systemName: focus == "搜索" ? "magnifyingglass.circle.fill" : "magnifyingglass")
                 .foregroundStyle(focus == "搜索" ? accent : .secondary)
                 .frame(width: 18, height: 22).accessibilityHidden(true)
-            TextField("搜索", text: $l.filter).textFieldStyle(.plain)
+            TextField(l.page == .skills || mode == "employee" ? "搜索技能名称或描述" : mode == "team" ? "搜索姓名或岗位" : "搜索", text: $l.filter).textFieldStyle(.plain)
                 .focused($focus, equals: "搜索").frame(maxWidth: .infinity).frame(height: 22)
             IconButton("清除搜索", "xmark.circle.fill", .inline) { l.filter = "" }
                 .padding(.horizontal, -7)
@@ -119,10 +150,56 @@ struct Office: View {
         return people.filter { ($0.name + " " + $0.role).localizedCaseInsensitiveContains(query) }
     }
 
-    private var activeStaff: [Employee] { matchingStaff(c.employees) }
-    private var templates: [Employee] { matchingStaff(c.templates) }
+    private func classified(_ people: [Employee], by category: StaffCategory?) -> [Employee] {
+        guard let category else { return people }
+        return people.filter { ($0.category ?? .general) == category }
+    }
+
+    private var activeStaff: [Employee] { classified(matchingStaff(c.employees), by: l.staffCategory) }
+    private var templates: [Employee] { classified(matchingStaff(c.templates), by: l.staffCategory) }
+
+    private var hireAllButton: some View {
+        let matches = templates
+        let occupied = Set(c.employees.map { $0.role.trimmingCharacters(in: .whitespacesAndNewlines) })
+        let ids = matches.filter { !occupied.contains($0.role.trimmingCharacters(in: .whitespacesAndNewlines)) }.map(\.id)
+        let searching = !l.filter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let label = matches.isEmpty ? "无匹配模板" : ids.isEmpty ? "已全部聘用" : "一键聘用 \(ids.count) 人"
+        let scope = (l.staffCategory?.label ?? "全部分类") + (searching ? " · 当前搜索结果" : "")
+        return Button(label) { l.hireTemplates(ids) }
+            .buttonStyle(Pill(active: !ids.isEmpty))
+            .disabled(ids.isEmpty)
+            .help("聘用\(scope)中的内置模板，跳过已有在职员工的岗位")
+            .accessibilityHint(scope + "，跳过已有在职员工的岗位")
+    }
+
+    private var staffFilters: some View {
+        let employees: [Employee] = l.category == "内置" ? [] : matchingStaff(c.employees)
+        let builtIn: [Employee] = l.category == "在职" ? [] : matchingStaff(c.templates)
+        let people = employees + builtIn
+        return HStack {
+            Button("全部分类 \(people.count)") { l.staffCategory = nil }
+                .buttonStyle(Pill(active: l.staffCategory == nil))
+            ForEach(StaffCategory.allCases, id: \.self) { category in
+                Button("\(category.label) \(classified(people, by: category).count)") { l.staffCategory = category }
+                    .buttonStyle(Pill(active: l.staffCategory == category))
+            }
+            Spacer(minLength: 0)
+            if !l.filter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text("仅限搜索结果").font(.caption).foregroundStyle(.secondary)
+            }
+            hireAllButton
+        }
+    }
+
+    private func newTask() {
+        l.navigate(.jobs, Form(action: "assign"))
+    }
 
     private func filterLabel(_ category: String) -> String {
+        if l.page == .jobs {
+            let count = category == "全部" ? c.tasks.count : c.tasks.count { $0.label == category }
+            return "\(category) \(count)"
+        }
         guard l.page == .staff else { return category }
         let count: Int
         switch category {
@@ -134,30 +211,44 @@ struct Office: View {
     }
 
     private var filters: some View {
-        HStack {
-            ForEach(l.page == .staff ? ["全部","内置","在职"] : l.page == .jobs ? ["全部","待执行","待验收","已验收"] : [], id: \.self) { item in
-                Button(filterLabel(item)) { l.category = item }
-                    .buttonStyle(Pill(active: item == l.category))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                if l.page == .skills { Text("本机技能 · \(l.localSkills.items.count)").padding(.leading, 8) }
+                ForEach(l.page == .staff ? ["全部","内置","在职"] : l.page == .jobs ? ["全部","待执行","待验收","已验收"] : [], id: \.self) { item in
+                    Button(filterLabel(item)) { l.category = item }
+                        .buttonStyle(Pill(active: item == l.category))
+                }
+                Spacer()
+                find.frame(maxWidth: 220)
             }
-            Spacer()
-            find.frame(maxWidth: 220)
+            if l.page == .staff { staffFilters }
         }
     }
 
     private func matches(_ text: String) -> Bool { l.filter.isEmpty || text.localizedCaseInsensitiveContains(l.filter) }
 
+    private func rowIdentity(_ title: String, _ caption: String, avatar: String? = nil) -> some View {
+        HStack(spacing: 13) {
+            if let avatar, !avatar.isEmpty {
+                RoundAvatar(name: title, logo: avatar, size: 38, label: "员工头像").accessibilityHidden(true)
+            } else {
+                Text(String(title.prefix(1))).font(.headline).foregroundStyle(accent)
+                    .frame(width: 38, height: 38).background(accent.opacity(0.11), in: Circle())
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.system(size: 15, weight: .semibold))
+                Text(caption).foregroundStyle(.secondary)
+            }.lineLimit(1)
+            Spacer()
+        }
+    }
+
     private func row(_ title: String, _ caption: String, _ text: String, _ action: @escaping () -> Void) -> some View {
-        let icons = ["编辑": "pencil", "查看": "eye", "聘用": "person.badge.plus"]
+        let icons = ["编辑": "pencil", "查看": "eye"]
         let verb = icons[text] == nil ? "查看任务" : text
         return Button(action: action) {
             HStack(spacing: 13) {
-                Text(String(title.prefix(1))).font(.headline).foregroundStyle(accent)
-                    .frame(width: 38, height: 38).background(accent.opacity(0.11), in: Circle())
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(title).font(.system(size: 15, weight: .semibold))
-                    Text(caption).foregroundStyle(.secondary)
-                }.lineLimit(1)
-                Spacer()
+                rowIdentity(title, caption)
                 if icons[text] == nil { Text(text).foregroundStyle(accent) }
                 Image(systemName: icons[text] ?? "chevron.right")
                     .font(.system(size: 15, weight: .medium)).foregroundStyle(accent)
@@ -168,44 +259,137 @@ struct Office: View {
             .accessibilityLabel([verb, title, caption, icons[text] == nil ? text : ""].joined(separator: " "))
     }
 
+    private func staffRow(_ employee: Employee, template: Bool, skills: [String] = []) -> some View {
+        let role = employee.name == employee.role ? [] : [employee.role]
+        let title = ([employee.name] + role).joined(separator: " · ")
+        let caption = (role + [(employee.category ?? .general).label] + skills).joined(separator: " · ")
+        let edit = (template ? "编辑后聘用" : "编辑") + " · " + title
+        return HStack(spacing: 8) {
+            Button {
+                l.navigate(.staff, template ? employee.hiringDraft : employee.editor)
+            } label: {
+                HStack {
+                    rowIdentity(employee.name, caption, avatar: employee.avatar)
+                    if !template {
+                        Image(systemName: "pencil").foregroundStyle(accent).frame(width: 32, height: 32)
+                    }
+                }.padding(.leading, 14).padding(.vertical, 14)
+            }.buttonStyle(StaffRowButton()).focusEffectDisabled().help(edit).accessibilityLabel(edit)
+            if template {
+                IconButton("直接聘用 · " + title, "person.badge.plus") {
+                    // Inserting a hire can move a different template under the pointer.
+                    let now = ProcessInfo.processInfo.systemUptime
+                    guard now - lastHire > NSEvent.doubleClickInterval else { return }
+                    lastHire = now
+                    l.hire(employee)
+                }
+            } else {
+                IconButton("解雇 · " + title, "person.badge.minus") { l.dismissEmployee(employee) }
+            }
+        }.padding(.trailing, 14).pane(18)
+    }
+
+    private var refreshSkills: some View {
+        IconButton("刷新本机技能", "arrow.clockwise") { l.localSkills.refresh() }
+            .disabled(l.localSkills.scanning)
+    }
+
+    @ViewBuilder private func skillList(binding: Bool) -> some View {
+        let catalog = l.localSkills
+        let local = catalog.items
+        let installed = Set(local.map(\.id))
+        let bound = Set(l.baseline.skillIds + l.form.skillIds)
+        let snapshots = binding ? (c.skills ?? []).filter { bound.contains($0.id) && !installed.contains($0.id) } : []
+        let saved = snapshots.filter { matches($0.name + " " + $0.prompt) }
+        let missing = binding ? l.form.skillIds.filter { !installed.contains($0) && !l.baseline.skillIds.contains($0) } : []
+        let visible = local.filter { matches($0.name + " " + $0.description) }
+        if catalog.scanning {
+            ProgressView("正在读取本机技能…").controlSize(.small)
+        } else if let error = catalog.error {
+            Label(error, systemImage: "exclamationmark.triangle").textSelection(.enabled)
+        } else if visible.isEmpty && saved.isEmpty && missing.isEmpty {
+            Text(!l.filter.isEmpty ? "没有匹配的技能" : binding ? "可在技能页导入本机技能。" : "尚未发现本机技能，可导入技能目录或 ZIP。")
+                .foregroundStyle(.secondary)
+        }
+        ForEach(missing, id: \.self) { id in
+            option(id, "本机技能不可用，请刷新或取消勾选。", id: id, selection: $l.form.skillIds)
+        }
+        ForEach(saved) { skill in
+            let source = skill.id.hasPrefix("local:") ? "本机未找到，保留工作区快照" : "原有工作区技能"
+            option(skill.name, source + " · " + String(skill.prompt.prefix(120)), id: skill.id, selection: $l.form.skillIds)
+        }
+        ForEach(visible) { skill in
+            if binding {
+                option(skill.name, skill.description, id: skill.id, selection: $l.form.skillIds)
+            } else {
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(skill.name).font(.headline)
+                        Text(skill.description).lineLimit(3).foregroundStyle(.secondary).help(skill.description)
+                    }.textSelection(.enabled)
+                    Spacer()
+                    IconButton("在 Finder 中显示 " + skill.name + " 的 SKILL.md", "folder") {
+                        catalog.reveal(skill)
+                    }
+                }.padding(15).pane(18)
+            }
+        }
+    }
+
     @ViewBuilder private var overview: some View {
         switch l.page {
         case .skills:
-            Text("技能中心").font(.headline)
-            Text("技能是派单时附加给员工的指令，不会安装插件或授予权限。").foregroundStyle(.secondary)
-            let skills = (c.skills ?? []).filter { matches($0.name + $0.prompt) }
-            if skills.isEmpty { Text(l.filter.isEmpty ? "尚未创建技能" : "暂无匹配的技能").foregroundStyle(.secondary) }
-            ForEach(skills) { skill in
-                row(skill.name, skill.prompt, "编辑") {
-                    l.navigate(.skills, Form(action: "skill", id: skill.id, name: skill.name, prompt: skill.prompt))
-                }
-            }
+            skillList(binding: false)
         case .staff:
             if l.category != "内置" {
                 Text("在职员工 · \(activeStaff.count)").font(.headline)
                 if activeStaff.isEmpty { Text(l.filter.isEmpty ? "可从内置模板聘用，或自建员工。" : "没有匹配的在职员工").foregroundStyle(.secondary) }
                 ForEach(activeStaff) { e in
                     let names = (c.skills ?? []).filter { e.skillIds?.contains($0.id) == true }.map(\.name)
-                    row(e.name, ([e.role] + names).joined(separator: " · "), "编辑") { l.navigate(.staff, e.editor) }
+                    staffRow(e, template: false, skills: names)
                 }
             }
             if l.category != "在职" {
                 Text("内置模板 · \(templates.count)").font(.headline)
                 if templates.isEmpty { Text("没有匹配的内置模板").foregroundStyle(.secondary) }
                 ForEach(templates) { e in
-                    row(e.name, e.role, "聘用") { l.navigate(.staff, Form(action: "employee", name: e.name, role: e.role, prompt: e.prompt, model: e.model ?? "")) }
+                    staffRow(e, template: true)
                 }
             }
         case .teams:
             if c.teams.isEmpty { Text("还没有团队，先加入员工再组队。") }
             ForEach(c.teams.filter { matches($0.name) }) { team in
                 row(team.name, "\(team.members.count) 人 · 负责人 " + (c.employees.first { $0.id == team.lead }?.name ?? team.lead), "编辑") {
-                    l.navigate(.teams, Form(action: "team", id: team.id, name: team.name, lead: team.lead, members: team.members, duty: team.duty ?? "", mode: team.mode ?? "lead", workflow: team.workflow ?? ""))
+                    l.navigate(.teams, team.editor)
                 }
             }
         case .jobs:
-            let visible = c.tasks.filter { (l.category == "全部" || l.category == $0.label) && matches($0.title + $0.brief) }
-            if visible.isEmpty { Text("暂无任务").foregroundStyle(.secondary) }
+            let jobs = l.category == "全部" ? c.tasks : c.tasks.filter { $0.label == l.category }
+            let visible = jobs.filter { matches($0.title + $0.brief) }
+            if visible.isEmpty {
+                VStack(spacing: 12) {
+                    if c.tasks.isEmpty {
+                        Text("还没有任务").font(.title3.bold())
+                        Text(c.employees.isEmpty
+                             ? "请先在员工页聘用员工。派单后，任务会显示在这里。"
+                             : "在 xopc 中向员工或团队派单后，任务会显示在这里。")
+                            .foregroundStyle(.secondary)
+                        if c.employees.isEmpty {
+                            Button("前往员工页", systemImage: "person.badge.plus") { l.navigate(.staff) }.actionGlass()
+                        } else {
+                            Text("开启「自动记录委派成果」后，客户端提交的成果会出现在「待验收」。")
+                                .font(.callout).foregroundStyle(.secondary)
+                            Button("新建任务", systemImage: "plus", action: newTask).actionGlass()
+                        }
+                    } else {
+                        Text(jobs.isEmpty ? "暂无\(l.category)任务" : "没有匹配的任务").font(.title3.bold())
+                        Button("查看全部任务") {
+                            l.category = "全部"
+                            l.filter = ""
+                        }
+                    }
+                }.multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 72)
+            }
             ForEach(visible.reversed()) { job in
                 row(job.title, c.owner(job), job.label) { l.inspect(job) }
             }
@@ -266,7 +450,91 @@ struct Office: View {
                     .monospacedDigit().contentTransition(.numericText())
             }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
         }.buttonStyle(Tile(radius: 24, floating: true, card: true))
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .help("查看" + page.rawValue).accessibilityLabel("查看" + page.rawValue + " · " + String(value))
+    }
+
+    private var agentIdentity: some View {
+        let currentPrefix = AgentNaming.normalized(prefix) ?? AgentNaming.standard
+        let name = (l.form.usePrefix ? currentPrefix + "-" : "") + l.form.agentName
+        return VStack(alignment: .leading, spacing: 6) {
+            input("Agent 名称", $l.form.agentName)
+            Toggle("使用前缀（\(currentPrefix)-）", isOn: $l.form.usePrefix).toggleStyle(.switch)
+            if let error = l.form.agentNameError {
+                Text(error)
+            } else if l.form.agentName.isEmpty {
+                Text("留空按岗位自动命名，最终名称请查看接入预览。").foregroundStyle(.secondary)
+            } else {
+                Text("同步后　\(name)").foregroundStyle(.secondary).textSelection(.enabled)
+            }
+        }
+    }
+
+    private var teamMembers: some View {
+        let members = l.form.members
+        let available = c.employees.filter { !members.contains($0.id) }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("团队成员 · \(members.count) 人").font(.headline)
+                if !members.isEmpty && !members.contains(l.form.lead) {
+                    Text("请选择一位负责人").foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("添加成员", systemImage: "person.badge.plus") {
+                    l.filter = ""
+                    addingMember = true
+                }
+                .disabled(available.isEmpty)
+                .popover(isPresented: $addingMember) {
+                    let candidates = matchingStaff(available)
+                    VStack(spacing: 10) {
+                        find
+                        if candidates.isEmpty {
+                            Text("没有匹配的员工").foregroundStyle(.secondary).padding()
+                        } else {
+                            ScrollView {
+                                LazyVStack(spacing: 6) {
+                                    ForEach(candidates) { employee in
+                                        Button {
+                                            if l.form.members.isEmpty { l.form.lead = employee.id }
+                                            l.form.members.append(employee.id)
+                                            addingMember = false
+                                        } label: {
+                                            HStack {
+                                                rowIdentity(employee.name, employee.role, avatar: employee.avatar)
+                                                Image(systemName: "plus").foregroundStyle(accent)
+                                            }.padding(10)
+                                        }.buttonStyle(Tile()).accessibilityLabel("添加 \(employee.name) · \(employee.role)")
+                                    }
+                                }
+                            }.frame(height: min(320, CGFloat(candidates.count) * 68))
+                        }
+                    }.padding(16).frame(width: 340)
+                }
+            }
+            if members.isEmpty {
+                Text(c.employees.isEmpty ? "请先在员工页聘用员工" : "暂无成员，首位加入的成员将成为负责人。")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(Array(members.enumerated()), id: \.element) { index, id in
+                if let employee = c.employees.first(where: { $0.id == id }) {
+                    HStack(spacing: 12) {
+                        Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
+                        rowIdentity(employee.name, employee.role, avatar: employee.avatar)
+                        if l.form.lead == id {
+                            Text("负责人").font(.headline).foregroundStyle(accent)
+                        } else {
+                            Button("设为负责人") { l.form.lead = id }
+                                .accessibilityLabel("将\(employee.name)设为负责人")
+                        }
+                        IconButton("从团队移除\(employee.name)", "minus.circle", .inline) {
+                            l.form.members.removeAll { $0 == id }
+                            if l.form.lead == id { l.form.lead = "" }
+                        }
+                    }.padding(.horizontal, 14).padding(.vertical, 10).pane(20)
+                }
+            }
+        }
     }
 
     @ViewBuilder private var detail: some View {
@@ -278,28 +546,33 @@ struct Office: View {
             input("公司目标", $l.form.goal, multiline: true)
             input("公司规则", $l.form.rules, multiline: true)
             Label(l.root ?? "", systemImage: "folder").foregroundStyle(.secondary).textSelection(.enabled)
-        case "skill":
-            input("技能名称", $l.form.name)
-            input("技能指令", $l.form.prompt, multiline: true)
-            Text("保存后在员工详情中绑定。修改技能不会改变已有任务。").foregroundStyle(.secondary)
         case "employee":
+            LogoEditor(library: l)
             input("姓名", $l.form.name)
             input("岗位", $l.form.role)
+            Text("业务分类").font(.headline)
+            HStack {
+                ForEach(StaffCategory.allCases, id: \.self) { category in
+                    Button(category.label) { l.form.category = category }
+                        .buttonStyle(Pill(active: l.form.category == category))
+                }
+            }
+            agentIdentity
+            EmployeeModels(form: $l.form)
             input("简介", $l.form.bio)
-            input("ChatGPT 模型", $l.form.model)
-            Text("留空沿用 ChatGPT 本地执行器默认配置。更改模型只影响后续新派的任务。")
-                .font(.callout).foregroundStyle(.secondary)
             input("职责与提示词", $l.form.prompt, multiline: true)
-            Text("绑定技能 · \(l.form.skillIds.count)").font(.headline)
-            if (c.skills ?? []).isEmpty {
-                Text("还没有技能，请先保存员工，再前往技能中心创建。").foregroundStyle(.secondary)
+            HStack {
+                Text("绑定技能 · \(l.form.skillIds.count)").font(.headline)
+                Spacer()
+                find.frame(maxWidth: 240)
+                refreshSkills
             }
-            ForEach(c.skills ?? []) { skill in
-                option(skill.name, skill.prompt, id: skill.id, selection: $l.form.skillIds)
-            }
+            Text("保存员工时，仅将勾选的本机技能同步到工作区。").foregroundStyle(.secondary)
+            skillList(binding: true)
         case "team":
             input("团队名称", $l.form.name)
             input("团队职责", $l.form.duty)
+            teamMembers
             Text("协作模式").font(.headline)
             HStack(spacing: 8) {
                 ForEach(Cooperation.allCases, id: \.rawValue) { option in
@@ -310,30 +583,6 @@ struct Office: View {
             Text((Cooperation(rawValue: l.form.mode)?.hint ?? "") + " 模式仅约定分工，需手动发起。")
                 .foregroundStyle(.secondary)
             input("工作流程", $l.form.workflow, multiline: true)
-            Text("已选 \(l.form.members.count) 人 · 请选择一位负责人").font(.headline)
-            find
-            if c.employees.isEmpty { Text("请先加入员工") }
-            ForEach(matchingStaff(c.employees)) { e in
-                let order = l.form.members.firstIndex(of: e.id)
-                let checked = order != nil
-                HStack {
-                    if let order { Text("\(order + 1)").monospacedDigit().foregroundStyle(.secondary) }
-                    Button(e.name + " · " + e.role, systemImage: checked ? "checkmark.circle.fill" : "circle") {
-                        if checked {
-                            l.form.members.removeAll { $0 == e.id }
-                            if l.form.lead == e.id { l.form.lead = "" }
-                        } else {
-                            l.form.members.append(e.id)
-                            if l.form.lead.isEmpty { l.form.lead = e.id }
-                        }
-                    }.buttonStyle(Pill(active: checked))
-                    Spacer()
-                    if checked {
-                        Button(l.form.lead == e.id ? "负责人" : "设为负责人") { l.form.lead = e.id }
-                            .buttonStyle(Pill(active: l.form.lead == e.id))
-                    }
-                }
-            }
         case "assign":
             input("任务标题", $l.form.title)
             input("任务要求", $l.form.brief, multiline: true)
@@ -341,6 +590,7 @@ struct Office: View {
             if c.employees.isEmpty { Text("请先前往员工页聘用员工") }
             ForEach(c.teams) { t in target("team", t.id, "团队 · " + t.name) }
             ForEach(c.employees) { e in target("employee", e.id, e.name + " · " + e.role) }
+            MemoryReferences(library: l)
             Text("引用已验收经验 · \(l.form.referenceIds.count)").font(.headline).padding(.top, 10)
             let accepted = c.tasks.reversed().filter { $0.status == "accepted" }
             let approved = accepted.filter(recommended) + accepted.filter { !recommended($0) }
@@ -386,9 +636,9 @@ struct Office: View {
         Text(job.title).font(.title2.bold())
         Text(c.owner(job) + " · " + job.label).foregroundStyle(job.status == "submitted" ? Color.orange : accent)
         Text(job.brief).textSelection(.enabled)
-        if let root = l.root, job.schedulable {
+        if let root = l.root {
             let key = RunKey(root: root, id: job.id)
-            RunPanel(library: l, key: key, job: job).id(key)
+            TaskSessions(library: l, key: key, job: job).id(key)
         }
         TaskDelivery(library: l, job: job)
         if mode == "submit" {
@@ -398,8 +648,10 @@ struct Office: View {
             Text("提交结果").font(.headline)
             Text(job.result).textSelection(.enabled).padding(16).frame(maxWidth: .infinity, alignment: .leading).modifier(WritingSurface(focused: false, radius: 20))
             if mode == "accept" {
+                Button("总结经验", systemImage: "sparkles") { l.summarize(job) }
+                    .buttonStyle(Pill()).disabled(l.busy || l.scheduler.active)
                 input("经验", $l.form.experience, multiline: true)
-                Text("验收后写入 20-项目/xopc/经验/\(job.id).md").foregroundStyle(.secondary)
+                Text("验收后写入 " + job.memoryPath).foregroundStyle(.secondary)
             } else {
                 Text("验收经验").font(.headline)
                 Text(job.experience).textSelection(.enabled)

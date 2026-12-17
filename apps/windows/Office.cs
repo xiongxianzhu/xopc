@@ -12,15 +12,18 @@ namespace XOpc;
 
 internal record CompanyData(ulong Version, string Company, Staff[] Templates,
     Staff[] Employees, Team[] Teams, Assignment[] Tasks, string Logo = "",
-    string Direction = "", string Goal = "", string Rules = "", Skill[]? Skills = null);
+    string Direction = "", string Goal = "", string Rules = "", Skill[]? Skills = null,
+    Dictionary<string, string>? DismissedEmployees = null);
 internal record Skill(string Id, string Name, string Prompt);
-internal record Staff(string Id, string Name, string Role, string Prompt, string Bio = "", string[]? SkillIds = null, string Model = "");
+internal record Staff(string Id, string Name, string Role, string Prompt, string Bio = "", string[]? SkillIds = null,
+    string AgentName = "", bool UsePrefix = true, string Category = "general",
+    string Model = "", Dictionary<string, string>? ToolModels = null, string Avatar = "");
 internal record Team(string Id, string Name, string Lead, string[] Members,
     string Duty = "", string Mode = "lead", string Workflow = "");
 internal record Handoff(string Name, string Instructions, string EmployeeId = "", string Result = "", string Model = "");
 internal record Assignment(string Id, string Title, string Brief, string TargetType,
     string TargetId, string Instructions, string Status, string Result, string Experience, Handoff[]? Handoffs = null, string[]? ReferenceIds = null,
-    string Mode = "parallel", string Lead = "")
+    string Mode = "parallel", string Lead = "", string? ExperiencePath = null, string? DeliverySource = null)
 {
     public string EffectiveMode => string.IsNullOrEmpty(Mode) ? "parallel" : Mode;
 }
@@ -46,13 +49,20 @@ public sealed partial class MainWindow
         return b;
     }
 
-    private void Entry(string title, string description, string verb, Func<Task> action)
+    private void Entry(string title, string description, string verb, Func<Task> action, Button? secondary = null, string? avatar = null)
     {
         var grid = new Grid { Style = Skin("GlassCard"), Padding = new Thickness(20, 15, 16, 15),
             CornerRadius = new CornerRadius(20), ColumnSpacing = 16 };
+        if (avatar != null)
+        {
+            var portrait = new Grid { Width = 40, Height = 40, Style = Skin("Sheet"), VerticalAlignment = VerticalAlignment.Center };
+            DisplayLogo(portrait, title, avatar);
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.Children.Add(portrait);
+        }
+        var line = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(line, grid.ColumnDefinitions.Count);
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var line = new StackPanel { Spacing = 4 };
         line.Children.Add(Label(title, 17));
         var subtitle = Label(description, 13);
         subtitle.Style = Skin("Metadata");
@@ -60,9 +70,24 @@ public sealed partial class MainWindow
         grid.Children.Add(line);
         var glyph = verb switch { "编辑" or "编辑公司" or "公司资料" => EditGlyph, "查看" => ViewGlyph, _ => null };
         var b = glyph == null ? new Button { Content = verb } : ToolButton(verb + " · " + title, glyph);
-        b.Click += async (_, _) => await Run(action);
+        if (secondary != null)
+        {
+            grid.ColumnSpacing = 8;
+            secondary.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(secondary, grid.ColumnDefinitions.Count);
+            grid.Children.Add(secondary);
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            DescribeAction(b, verb + " · " + title);
+        }
+        b.Click += async (_, _) =>
+        {
+            // Refresh can move another template under the pointer between clicks.
+            if (verb == "聘用" && Environment.TickCount64 < nextHire) return;
+            await Run(action);
+        };
         b.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(b, 1);
+        Grid.SetColumn(b, grid.ColumnDefinitions.Count);
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.Children.Add(b);
         Items.Children.Add(grid);
     }
@@ -93,11 +118,42 @@ public sealed partial class MainWindow
         Page("工作台");
     });
 
-    private void Page(string target)
+    private bool checkingTasks;
+    private (string Path, DateTime Modified, long Size)? companyStamp;
+
+    private async void RefreshTasksIfChanged()
+    {
+        if (root == null || section is not ("任务" or "工作台") || Office.Visibility != Visibility.Visible ||
+            checkingTasks || busy || closing || activeForm != null || backgrounded) return;
+        var path = System.IO.Path.Combine(root, ".xopc", "company.json");
+        var before = company;
+        long epoch = workspaceEpoch;
+        checkingTasks = true;
+        try
+        {
+            var file = new System.IO.FileInfo(path);
+            if (!file.Exists) return;
+            var stamp = (path, file.LastWriteTimeUtc, file.Length);
+            if (companyStamp == stamp) return;
+            var next = await Core.Call<CompanyData>(new { op = "opc", root, action = "load", version = 0 }, "state");
+            file.Refresh();
+            if (busy || closing || activeForm != null || epoch != workspaceEpoch || !ReferenceEquals(before, company) ||
+                Office.Visibility != Visibility.Visible || section is not ("任务" or "工作台") ||
+                !file.Exists || stamp != (path, file.LastWriteTimeUtc, file.Length)) return;
+            companyStamp = stamp;
+            if (next.Version == before.Version) return;
+            company = next;
+            Page(section, refreshing: true);
+        }
+        catch (Exception ex) { Message.Text = "刷新任务失败。" + ex.Message; }
+        finally { checkingTasks = false; }
+    }
+
+    private void Page(string target, bool refreshing = false)
     {
         section = target;
         Breadcrumb.Text = target;
-        Enter(OfficeContent, 14);
+        if (!refreshing) Enter(OfficeContent, 14);
         CompanyLabel.Text = company.Company;
         var hint = company.Company + " · 编辑公司资料";
         ToolTipService.SetToolTip(CompanyName, hint);
@@ -106,14 +162,15 @@ public sealed partial class MainWindow
         DisplayLogo(RailLogo, company.Company, company.Logo);
         DisplayLogo(HomeLogo, company.Company, company.Logo);
         Heading.Text = target == "工作台" ? company.Company : target;
-        DescribeAction(Create, target switch { "技能中心" => "新建技能", "员工" => "新建员工", "团队" => "新建团队", _ => "新建任务" });
+        Create.Visibility = target == "技能中心" ? Visibility.Collapsed : Visibility.Visible;
+        DescribeAction(Create, target switch { "员工" => "新建员工", "团队" => "新建团队", _ => "新建任务" });
         foreach (var button in Navigation.Children.OfType<Button>())
         {
             Mark(button, target);
         }
         Tools.Children.Clear();
         Items.Children.Clear();
-        Scroller.ChangeView(null, 0, null);
+        if (!refreshing) Scroller.ChangeView(null, 0, null);
         switch (target)
         {
             case "技能中心": SkillPage(); break;
@@ -129,7 +186,9 @@ public sealed partial class MainWindow
                     Items.Children.Clear();
                     foreach (var task in company.Tasks.Reverse().Where(t => filter == "全部" || Status(t) == filter))
                         TaskEntry(task);
-                    if (Items.Children.Count == 0) Items.Children.Add(Label("暂无相关任务"));
+                    if (Items.Children.Count == 0) Items.Children.Add(Label(company.Tasks.Length == 0
+                        ? "暂无任务。派单后或客户端开启「自动记录委派成果」并提交成果后，任务会显示在这里。"
+                        : "暂无相关任务"));
                 });
                 break;
             default:
@@ -170,15 +229,29 @@ public sealed partial class MainWindow
     }
 
     private enum StaffScope { All, Templates, Employees }
+    private static readonly (string Id, string Name)[] StaffCategories =
+        [("xdev", "软件研发"), ("xdrama", "AI 漫剧"), ("general", "公司通用")];
     private StaffScope staffScope;
+    private string staffCategory = "";
     private string staffQuery = "";
+    private long nextHire;
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDoubleClickTime();
+
+    private static ScrollViewer StaffChips(StackPanel bar) => new()
+    {
+        Content = bar, HorizontalScrollMode = ScrollMode.Enabled,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
+    };
 
     private void StaffPage()
     {
+        Tools.Children.Add(Label("员工是按岗位分工的子智能体（Sub Agent），可独立执行任务或加入团队。", 14));
         var search = new TextBox { PlaceholderText = "搜索姓名或岗位", Text = staffQuery, CornerRadius = new CornerRadius(20) };
         Tools.Children.Add(SearchBar(search));
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        Tools.Children.Add(bar);
+        Tools.Children.Add(StaffChips(bar));
         var tabs = new Dictionary<StaffScope, Button>();
         foreach (var scope in Enum.GetValues<StaffScope>())
         {
@@ -188,26 +261,69 @@ public sealed partial class MainWindow
             bar.Children.Add(tab);
             tabs.Add(scope, tab);
         }
+        var categories = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var categoryRow = new Grid { ColumnSpacing = 10 };
+        categoryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        categoryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        categoryRow.Children.Add(StaffChips(categories));
+        var hire = new Button { Style = Skin("PrimaryAction"), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(hire, 1);
+        categoryRow.Children.Add(hire);
+        Tools.Children.Add(categoryRow);
+        string[] templateIds = [];
+        hire.Click += async (_, _) =>
+        {
+            if (templateIds.Length == 0 || busy) return;
+            await Run(() => Write("hireTemplates", new { templateIds }));
+        };
+        var categoryTabs = new Dictionary<string, Button>();
+        var filters = StaffCategories.Prepend((Id: "", Name: "全部分类")).ToArray();
+        foreach (var category in filters)
+        {
+            var tab = ActionButton("", () => { staffCategory = category.Id; Render(); });
+            tab.Tag = category.Id;
+            tab.Padding = new Thickness(12, 8, 12, 8);
+            categories.Children.Add(tab);
+            categoryTabs.Add(category.Id, tab);
+        }
 
         void Render()
         {
             staffQuery = search.Text;
             string term = staffQuery.Trim();
             bool Match(Staff person) => (person.Name + " " + person.Role).Contains(term, StringComparison.OrdinalIgnoreCase);
-            var templates = company.Templates.Where(Match).ToArray();
-            var employees = company.Employees.Reverse().Where(Match).ToArray();
+            var matchingTemplates = company.Templates.Where(Match).ToArray();
+            var matchingEmployees = company.Employees.Reverse().Where(Match).ToArray();
+            bool InCategory(Staff person) => staffCategory.Length == 0 || person.Category == staffCategory;
+            var templates = matchingTemplates.Where(InCategory).ToArray();
+            var employees = matchingEmployees.Where(InCategory).ToArray();
+            // A hire is scoped by category and search, even on the in-service tab.
+            var staffed = company.Employees.Select(e => e.Role.Trim()).ToHashSet(StringComparer.Ordinal);
+            templateIds = templates.Where(t => staffed.Add(t.Role.Trim())).Select(t => t.Id).ToArray();
+            hire.IsEnabled = templateIds.Length > 0;
+            hire.Content = hire.IsEnabled ? $"一键聘用 {templateIds.Length} 人" :
+                templates.Length == 0 ? "无匹配模板" : "已全部聘用";
+            DescribeAction(hire, hire.IsEnabled
+                ? $"一键聘用 {templateIds.Length} 人，按分类和搜索结果补齐尚未在职的岗位"
+                : (string)hire.Content);
             int total = templates.Length + employees.Length;
-            void Count(StaffScope scope, string label, int count)
+            static void Count(Button button, string selected, string label, int count)
             {
-                var button = tabs[scope];
                 string title = $"{label} {count}";
                 button.Content = title;
-                Mark(button, staffScope.ToString());
+                Mark(button, selected);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, title);
             }
-            Count(StaffScope.All, "全部", total);
-            Count(StaffScope.Templates, "内置", templates.Length);
-            Count(StaffScope.Employees, "在职", employees.Length);
+            Count(tabs[StaffScope.All], staffScope.ToString(), "全部", total);
+            Count(tabs[StaffScope.Templates], staffScope.ToString(), "内置", templates.Length);
+            Count(tabs[StaffScope.Employees], staffScope.ToString(), "在职", employees.Length);
+            foreach (var category in filters)
+            {
+                bool Included(Staff person) => category.Id.Length == 0 || person.Category == category.Id;
+                int count = (staffScope == StaffScope.Employees ? 0 : matchingTemplates.Count(Included))
+                    + (staffScope == StaffScope.Templates ? 0 : matchingEmployees.Count(Included));
+                Count(categoryTabs[category.Id], staffCategory, category.Name, count);
+            }
             Items.Children.Clear();
             void Section(Staff[] people, bool template)
             {
@@ -215,8 +331,14 @@ public sealed partial class MainWindow
                 Items.Children.Add(Label($"{group} {people.Length}", 18));
                 if (people.Length == 0) Items.Children.Add(Label("暂无符合条件的员工", 13));
                 foreach (var member in people)
-                    Entry(member.Name, member.Role + StaffSummary(member),
-                        template ? "聘用" : "编辑", () => EditStaff(member, template));
+                {
+                    var edit = ToolButton((template ? "编辑后聘用" : "编辑") + " · " + member.Name, EditGlyph);
+                    edit.Click += async (_, _) => await Run(() => EditStaff(member, template));
+                    var category = StaffCategories.First(c => c.Id == member.Category).Name;
+                    var subtitle = member.Name == member.Role ? category : $"{member.Role}   ·   {category}";
+                    Entry(member.Name, subtitle + StaffSummary(member), template ? "聘用" : "解雇",
+                        () => template ? Hire(member) : ConfirmDismiss(member), edit, member.Avatar);
+                }
             }
             if (staffScope != StaffScope.Templates) Section(employees, false);
             if (staffScope != StaffScope.Employees) Section(templates, true);
@@ -226,17 +348,45 @@ public sealed partial class MainWindow
         Render();
     }
 
-    private string Person(string id) => company.Employees.First(e => e.Id == id).Name;
+    private async Task Hire(Staff template)
+    {
+        await Write("employee", new { id = "", name = template.Name, role = template.Role,
+            category = template.Category, avatar = template.Avatar, model = template.Model, toolModels = template.ToolModels ?? new Dictionary<string, string>(),
+            prompt = template.Prompt, bio = template.Bio,
+            agentName = template.AgentName, usePrefix = template.UsePrefix, skillIds = template.SkillIds ?? [], localSkillIds = Array.Empty<string>() }, $"已聘用 {template.Name}");
+        nextHire = Environment.TickCount64 + GetDoubleClickTime();
+    }
+
+    private Task ConfirmDismiss(Staff member) =>
+        Form("确认解雇员工？", "确认解雇",
+            [Label($"{member.Name}（{member.Role}）"), Label("解雇后将从在职列表移除，已提交和已验收的任务会保留。", 14)],
+            async () =>
+            {
+                await Write("dismiss", new { id = member.Id }, $"已解雇 {member.Name}");
+            });
+
+    private string Person(string id) => Person(id, null);
+
+    private string Person(string id, Handoff[]? handoffs)
+    {
+        var current = company.Employees.FirstOrDefault(e => e.Id == id);
+        if (current != null) return current.Name;
+        var name = handoffs?.FirstOrDefault(h => h.EmployeeId == id)?.Name
+            ?? company.DismissedEmployees?.GetValueOrDefault(id);
+        return string.IsNullOrWhiteSpace(name) ? "已离职员工" : $"{name}（已离职）";
+    }
     private static string Status(Assignment t) =>
         t.Status switch { "submitted" => "待验收", "accepted" => "已验收", _ => "待执行" };
-    private string Recipient(Assignment t) => t.TargetType == "employee" ? Person(t.TargetId) :
+    private string Recipient(Assignment t) => t.DeliverySource != null
+        ? t.DeliverySource + " · " + string.Join("、", (t.Handoffs ?? []).Select(h => h.Name))
+        : t.TargetType == "employee" ? Person(t.TargetId, t.Handoffs) :
         company.Teams.First(g => g.Id == t.TargetId).Name;
     private void TaskEntry(Assignment t) =>
         Entry(t.Title, $"{Status(t)}    ·    {Recipient(t)}    ·    {ModeFor(t.EffectiveMode).Name}",
             t.Status == "assigned" ? "执行与交付" : "查看", () => Review(t));
 
     private async void CreateItem(object sender, RoutedEventArgs args) =>
-        await Run(() => section switch { "技能中心" => EditSkill(), "员工" => EditStaff(), "团队" => EditTeam(), _ => Assign() });
+        await Run(() => section switch { "技能中心" => Task.CompletedTask, "员工" => EditStaff(), "团队" => EditTeam(), _ => Assign() });
     private async void Rename(object sender, RoutedEventArgs args) => await Run(EditCompany);
 
     // The dialog stays open on a failed write, retaining every input for retry.
@@ -249,15 +399,20 @@ public sealed partial class MainWindow
         error.Style = Skin("AlertLabel");
         panel.Children.Add(error);
         var scroll = new ScrollViewer { Content = panel };
+        var overlay = new Canvas { IsHitTestVisible = false };
+        overlay.SizeChanged += ResizeToasts;
+        var content = new Grid();
+        content.Children.Add(scroll);
+        content.Children.Add(overlay);
         var dialog = new ContentDialog { XamlRoot = Shell.XamlRoot, RequestedTheme = Shell.RequestedTheme, Style = Skin("DialogGlass"), Title = title,
-            Content = scroll, PrimaryButtonText = verb, CloseButtonText = submit == null ? "关闭" : "取消" };
+            Content = content, PrimaryButtonText = verb, CloseButtonText = submit == null ? "关闭" : "取消" };
         bool saving = false, discard = false, confirming = false;
         var warning = new StackPanel { Spacing = 12 };
         warning.Children.Add(Label("尚有未提交的草稿，放弃后无法恢复。"));
         void Resume()
         {
             confirming = false;
-            dialog.Content = scroll;
+            dialog.Content = content;
             dialog.IsPrimaryButtonEnabled = true;
             dialog.CloseButtonText = "取消";
         }
@@ -302,7 +457,7 @@ public sealed partial class MainWindow
         };
         dialog.Closing += async (_, e) =>
         {
-            if (e.Cancel || !MotionAllowed || dialog.Content != scroll) return;
+            if (e.Cancel || !MotionAllowed || dialog.Content != content) return;
             var wait = e.GetDeferral();
             try { await Exit(scroll, 18); }
             finally { wait.Complete(); }
@@ -310,47 +465,95 @@ public sealed partial class MainWindow
         dialog.Opened += (_, _) => Enter(scroll, 18);
         WatchFocus(dialog);
         activeForm = dialog;
+        dialogToasts = overlay;
         try { await dialog.ShowAsync(); }
-        finally { activeForm = null; }
+        finally
+        {
+            activeForm = null;
+            dialogToasts = null;
+            if (toast?.Parent == overlay) AttachToast(WindowToasts);
+        }
     }
 
-    private async Task Write(string action, object data)
+    private async Task Write(string action, object data, string? success = null, Team? baselineTeam = null)
     {
         var request = JsonSerializer.SerializeToElement(data).EnumerateObject()
             .ToDictionary(p => p.Name, p => (object?)p.Value);
+        if (baselineTeam != null) request["baselineTeam"] = baselineTeam;
         request["op"] = "opc";
         request["action"] = action;
         request["root"] = root;
         request["version"] = company.Version;
+        int previousCount = company.Employees.Length;
         company = await Core.Call<CompanyData>(request, "state");
         Page(action == "assign" ? "任务" : section);
-        Message.Text = "已保存";
+        ShowToast(success ?? (action switch
+        {
+            "assign" => "已派发任务",
+            "hireTemplates" => $"已聘用 {company.Employees.Length - previousCount} 人",
+            "submit" => "已提交任务结果",
+            "accept" => company.Tasks.FirstOrDefault(t => t.Id == request["id"]?.ToString()) is Assignment saved
+                ? "已写入 " + ExperienceFile(saved) : "已验收并写入记忆",
+            "deliver" => "已保存个人成果，整单尚未提交",
+            _ => "已保存"
+        }));
     }
 
-    private Task EditStaff(Staff? staff = null, bool template = false)
+    private async Task EditStaff(Staff? staff = null, bool template = false)
     {
         var name = Field("姓名", staff?.Name ?? "");
+        var avatar = ImagePicker(name, staff?.Avatar ?? "", "头像");
         var role = Field("岗位", staff?.Role ?? "");
+        var category = staff?.Category ?? (staffCategory.Length == 0 ? "general" : staffCategory);
+        var categoryBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        void UpdateCategory()
+        {
+            foreach (var button in categoryBar.Children.OfType<Button>()) Mark(button, category);
+        }
+        foreach (var item in StaffCategories)
+        {
+            var choice = ActionButton(item.Name, () => { category = item.Id; UpdateCategory(); });
+            choice.Tag = item.Id;
+            categoryBar.Children.Add(choice);
+        }
+        UpdateCategory();
+        var agent = Field("Agent 名称", staff?.AgentName ?? "");
+        agent.PlaceholderText = "留空按岗位自动生成";
+        var prefix = preferences.RolePrefix + "-";
+        var usePrefix = new ToggleSwitch { Header = $"使用前缀（{prefix}）", IsOn = staff?.UsePrefix ?? true };
+        var preview = Label("", 13);
+        const string invalidName = "Agent 名称可留空，或输入 1–40 位小写字母或数字，组间可用单个连字符。";
+        bool ValidName() => agent.Text.Length == 0 || ValidAgentPart(agent.Text, 40);
+        void PreviewName()
+        {
+            if (!ValidName()) preview.Text = invalidName;
+            else if (agent.Text.Length == 0) preview.Text = "留空按岗位自动命名，最终名称请查看接入预览。";
+            else preview.Text = $"同步后　{(usePrefix.IsOn ? prefix : "")}{agent.Text}";
+        }
+        agent.TextChanged += (_, _) => PreviewName();
+        usePrefix.Toggled += (_, _) => PreviewName();
+        PreviewName();
         var prompt = Field("职责与提示词", staff?.Prompt ?? "", true);
         var bio = Field("员工简介", staff?.Bio ?? "", true);
-        var model = Field("ChatGPT 模型（可选）", staff?.Model ?? "");
-        model.PlaceholderText = "沿用 ChatGPT 本地执行器默认配置";
-        var skills = new StackPanel { Spacing = 8 };
-        var choices = (company.Skills ?? []).Select(skill => new CheckBox
-        {
-            Tag = skill.Id, Content = Label(skill.Name + "\n" + skill.Prompt, 14),
-            IsChecked = staff?.SkillIds?.Contains(skill.Id) == true
-        }).ToArray();
-        if (choices.Length == 0) skills.Children.Add(Label("先到技能中心新建技能，即可在此绑定。", 13));
-        foreach (var choice in choices) skills.Children.Add(choice);
-        string[] Selected() => choices.Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToArray();
-        var initial = (name.Text, role.Text, prompt.Text, bio.Text, model.Text);
-        var ids = Selected();
-        return Form(template ? "聘用员工" : "员工资料", template ? "确认聘用" : "保存",
-            [name, role, bio, model, prompt, Label("绑定技能"), skills],
-            () => Write("employee", new { id = template ? "" : staff?.Id ?? "", name = name.Text,
-                role = role.Text, prompt = prompt.Text, bio = bio.Text, model = model.Text.Trim(), skillIds = Selected() }),
-            dirty: () => initial != (name.Text, role.Text, prompt.Text, bio.Text, model.Text) || !ids.SequenceEqual(Selected()));
+        var models = new EmployeeModels(staff);
+        var (skills, selected, available) = await SkillBindings(staff?.SkillIds ?? []);
+        var initial = (name.Text, role.Text, category, prompt.Text, bio.Text, agent.Text, usePrefix.IsOn);
+        var ids = selected();
+        await Form(template ? "聘用员工" : "员工资料", template ? "确认聘用" : "保存",
+            [avatar.Panel, name, role, Label("员工分类"), StaffChips(categoryBar), agent, usePrefix, preview, models.Panel, bio, prompt, Label("绑定技能"), skills],
+            () =>
+            {
+                if (!ValidName()) throw new ArgumentException(invalidName);
+                var skillIds = selected();
+                return Write("employee", new { id = template ? "" : staff?.Id ?? "", name = name.Text,
+                    agentName = agent.Text, usePrefix = usePrefix.IsOn, role = role.Text, category, prompt = prompt.Text,
+                    avatar = avatar.Value(), model = models.Default, toolModels = models.Validated(),
+                    bio = bio.Text, skillIds, localSkillIds = skillIds.Where(available.Contains).ToArray() },
+                    template ? $"已聘用 {name.Text}" : "已保存员工资料");
+            },
+            processing: avatar.Picking,
+            dirty: () => avatar.Value() != (staff?.Avatar ?? "") || initial != (name.Text, role.Text, category, prompt.Text, bio.Text, agent.Text, usePrefix.IsOn)
+                || models.Changed || !ids.SequenceEqual(selected()));
     }
 
     private Task EditTeam(Team? team = null)
@@ -409,10 +612,11 @@ public sealed partial class MainWindow
         string[] MemberIds() => order.ToArray();
         var initial = (name.Text, duty.Text, workflow.Text, CurrentMode(), LeadId());
         var initialMembers = MemberIds();
+        var baselineTeam = team == null ? null : team with { Members = initialMembers };
         return Form("团队资料", "保存", [name, mode, hint, lead, search, count,
             new ScrollViewer { Content = list, MaxHeight = 180 }, duty, workflow],
             () => Write("team", new { id = team?.Id ?? "", name = name.Text, lead = LeadId(), members = MemberIds(),
-                mode = CurrentMode(), duty = duty.Text, workflow = workflow.Text }),
+                mode = CurrentMode(), duty = duty.Text, workflow = workflow.Text }, baselineTeam: baselineTeam),
             dirty: () => initial != (name.Text, duty.Text, workflow.Text, CurrentMode(), LeadId()) ||
                 !initialMembers.SequenceEqual(MemberIds()));
     }
@@ -429,6 +633,8 @@ public sealed partial class MainWindow
         if (target.Items.Count == 0) throw new InvalidOperationException("请先聘用或创建员工");
         target.SelectedIndex = 0;
         var references = new StackPanel { Spacing = 10 };
+        var memoryPaths = new List<string>();
+        var memories = MemoryReferences(memoryPaths);
         void Recommend()
         {
             // Changing recipients never carries over approval to send references.
@@ -458,18 +664,25 @@ public sealed partial class MainWindow
             }
             if (references.Children.Count == 0) references.Children.Add(Label("暂无已验收的经验。", 13));
         }
-        target.SelectionChanged += (_, _) => Recommend();
+        target.SelectionChanged += (_, _) =>
+        {
+            memoryPaths.Clear();
+            memories.IsExpanded = false;
+            memories.Header = "引用 Markdown 记忆 · 已选 0";
+            Recommend();
+        };
         Recommend();
         bool AnyReference() => references.Children.OfType<CheckBox>().Any(box => box.IsChecked == true);
         return Form("新建任务", "派单", [title, target, brief, Label("引用已验收的经验（可选）"),
-            Label("仅勾选的经验进入指令。更换执行对象会清空勾选，派单后需另行执行。", 13), references], () =>
+            Label("仅勾选的经验进入指令。更换执行对象会清空勾选，派单后需另行执行。", 13), memories, references], () =>
         {
             var recipient = ((ComboBoxItem)target.SelectedItem).Tag;
             return Write("assign", new { title = title.Text, brief = brief.Text,
                 targetType = recipient is Staff ? "employee" : "team",
                 targetId = recipient is Staff e ? e.Id : ((Team)recipient).Id,
+                memoryPaths = memoryPaths.ToArray(),
                 referenceIds = references.Children.OfType<CheckBox>().Where(c => c.IsChecked == true)
                     .Select(c => (string)c.Tag).ToArray() });
-        }, dirty: () => title.Text.Length + brief.Text.Length > 0 || target.SelectedIndex != 0 || AnyReference());
+        }, dirty: () => title.Text.Length + brief.Text.Length > 0 || target.SelectedIndex != 0 || memoryPaths.Count > 0 || AnyReference());
     }
 }

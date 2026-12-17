@@ -67,8 +67,10 @@ pub(super) fn check(helper: &Path, args: &[String]) -> Result<usize> {
     if init["result"]["serverInfo"]["name"] != "xopc-mcp"
         || !tools.iter().any(|t| t["name"] == "xopc_get_employee")
         || !tools.iter().any(|t| t["name"] == "xopc_search_memory")
-        || tools.iter().any(|t| t["name"] == "xopc_save_memory")
-            != args.iter().any(|s| s == "--allow-write")
+        || tools.iter().any(|t| t["name"] == "xopc_update_memory")
+            != args.iter().any(|s| s == "--allow-edit")
+        || tools.iter().any(|t| t["name"] == "xopc_record_delegation")
+            != args.iter().any(|s| s == "--allow-record-delegation")
     {
         return Err(ERR.into());
     }
