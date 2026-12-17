@@ -27,4 +27,10 @@
     <Content Include="..\..\core\target\release\xopc_core.dll" Link="xopc_core.dll"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <Target Name="PublishWinUIResources" AfterTargets="Publish">
+    <ItemGroup>
+      <WinUIResource Include="$(TargetDir)*.xbf;$(TargetDir)$(TargetName).pri" />
+    </ItemGroup>
+    <Copy SourceFiles="@(WinUIResource)" DestinationFolder="$(PublishDir)" />
+  </Target>
 </Project>

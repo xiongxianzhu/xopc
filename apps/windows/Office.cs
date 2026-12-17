@@ -253,14 +253,6 @@ public sealed partial class MainWindow
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         Tools.Children.Add(StaffChips(bar));
         var tabs = new Dictionary<StaffScope, Button>();
-        foreach (var scope in Enum.GetValues<StaffScope>())
-        {
-            var tab = ActionButton("", () => { staffScope = scope; Render(); });
-            tab.Tag = scope.ToString();
-            tab.MinWidth = 92;
-            bar.Children.Add(tab);
-            tabs.Add(scope, tab);
-        }
         var categories = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var categoryRow = new Grid { ColumnSpacing = 10 };
         categoryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -278,6 +270,14 @@ public sealed partial class MainWindow
         };
         var categoryTabs = new Dictionary<string, Button>();
         var filters = StaffCategories.Prepend((Id: "", Name: "全部分类")).ToArray();
+        foreach (var scope in Enum.GetValues<StaffScope>())
+        {
+            var tab = ActionButton("", () => { staffScope = scope; Render(); });
+            tab.Tag = scope.ToString();
+            tab.MinWidth = 92;
+            bar.Children.Add(tab);
+            tabs.Add(scope, tab);
+        }
         foreach (var category in filters)
         {
             var tab = ActionButton("", () => { staffCategory = category.Id; Render(); });
