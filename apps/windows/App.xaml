@@ -192,9 +192,7 @@
           </VisualState>
          </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
-        <Grid x:Name="FocusFill" Visibility="Collapsed" CornerRadius="22" Background="{ThemeResource FocusBase}">
-         <TextBlock Text="•" Margin="6,0" HorizontalAlignment="Left" VerticalAlignment="Center" Foreground="{ThemeResource FocusInk}"/>
-        </Grid>
+        <Grid x:Name="FocusFill" Visibility="Collapsed" CornerRadius="22" Background="{ThemeResource FocusBase}"/>
         <ContentPresenter x:Name="Title" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
           Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}"
           HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
@@ -238,9 +236,7 @@
           </VisualState>
          </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
-        <Grid x:Name="FocusFill" Visibility="Collapsed" CornerRadius="22" Background="{ThemeResource FocusBase}">
-         <TextBlock Text="•" Margin="6,0" HorizontalAlignment="Left" VerticalAlignment="Center" Foreground="{ThemeResource FocusInk}"/>
-        </Grid>
+        <Grid x:Name="FocusFill" Visibility="Collapsed" CornerRadius="22" Background="{ThemeResource FocusBase}"/>
         <ContentPresenter x:Name="Title" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
           Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}"
           HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
@@ -340,6 +336,9 @@
     <Setter Property="Padding" Value="0"/>
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
+   </Style>
+   <Style x:Key="IconInline" TargetType="Button" BasedOn="{StaticResource IconAction}">
+    <Setter Property="Background" Value="Transparent"/>
    </Style>
    <Style x:Key="IconPrimary" TargetType="Button" BasedOn="{StaticResource IconAction}">
     <Setter Property="Background" Value="{ThemeResource Pine}"/>

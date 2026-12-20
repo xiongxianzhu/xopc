@@ -17,6 +17,21 @@ Get-Item dist/windows-x64/xopc_core.dll, dist/windows-x64/xopc-mcp.exe, dist/win
 
 项目生成自包含、非 MSIX 应用目录。分发需保留整个目录，单独复制 EXE 无法加载运行时与 Rust 核心。优先在临时目录按 [验收场景](../../docs/product.md) 测试，并确认关闭窗口、中文输入及外部冲突处理。最低版本与 WinUI 运行时须在目标系统上验证。
 
+## 本地 EXE 安装器
+
+完成上面的发布后，使用仓库内的 Inno Setup 脚本生成真正的 EXE 安装器。
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" scripts/xopc-windows-installer.iss
+Get-Item dist/xopc-windows-x64.exe -ErrorAction Stop
+```
+
+安装器默认安装到 `D:\xopc`，没有 D 盘时安装到 `C:\xopc`，包含完整的 `dist/windows-x64` 发布目录。安装器会沿用上次的正式安装目录，但会忽略验收时的 `Temp\xopc-closeapps-test-*` 临时路径。验收时可以使用 `/DIR="<新的临时目录>"` 安装到干净位置，再启动安装后的 `xopc.exe`。
+
+安装器根据 Windows UI 语言自动选择界面语言。简体中文系统显示简体中文，其他系统显示英文。简体中文翻译文件固定保存在 `scripts/ChineseSimplified.isl`，编译时随安装器嵌入。
+
+如果检测到已有 `xopc.exe` 进程，安装器会先询问是否关闭并继续。选择继续后会先关闭所有 xopc 进程，再开始复制文件。取消则停止安装。
+
 ## 工作台冒烟测试
 
 1. 选择临时目录，编辑公司名称。聘用一名模板员工并自建另一名员工，组队指定负责人。

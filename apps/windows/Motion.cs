@@ -12,7 +12,9 @@ namespace XOpc;
 
 public sealed partial class MainWindow
 {
-    private const double FullRail = 220;
+    // Keep the rail width aligned with the macOS sidebar while leaving the
+    // content pane readable at the compact window size.
+    private const double FullRail = 240;
     private readonly TranslateTransform officeSlide = new(), memorySlide = new();
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private double offset = FullRail, start, started, duration;
@@ -47,7 +49,6 @@ public sealed partial class MainWindow
         var help = preferences.Sidebar ? "收起侧栏" : "展开侧栏";
         ToolTipService.SetToolTip(RailToggle, help);
         AutomationProperties.SetName(RailToggle, help);
-        RailIcon.Glyph = preferences.Sidebar ? "\uE76B" : "\uE700";
         // Capture the last actually presented frame before retargeting.
         start = offset;
         started = clock.Elapsed.TotalMilliseconds;
