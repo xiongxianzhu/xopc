@@ -9,6 +9,11 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         window = new MainWindow();
+        if (!window.IsPrimaryInstance)
+        {
+            window = null;
+            return;
+        }
         window.Activate();
     }
 }

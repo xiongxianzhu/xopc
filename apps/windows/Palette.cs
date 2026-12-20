@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -26,6 +27,7 @@ public sealed partial class MainWindow
         };
         Shell.RequestedTheme = mode;
         if (activeForm != null) activeForm.RequestedTheme = mode;
+        ApplyTitleBarTheme();
     }
 
     private static Grid AppearancePicker(string selected, Action<string> preview)
@@ -85,6 +87,37 @@ public sealed partial class MainWindow
     private void EffectsChanged(UISettings sender, object args) =>
         DispatcherQueue.TryEnqueue(() => ApplyPalette(previewTheme));
 
+    private void ApplyTitleBarTheme()
+    {
+        if (!AppWindowTitleBar.IsCustomizationSupported()) return;
+
+        var dark = Shell.ActualTheme == ElementTheme.Dark;
+        var resources = (ResourceDictionary)Application.Current.Resources.ThemeDictionaries[dark ? "Default" : "Light"];
+        Color BrushColor(string key) => ((SolidColorBrush)resources[key]).Color;
+
+        var canvas = BrushColor("CanvasFill");
+        var ink = BrushColor("Ink");
+        var muted = BrushColor("MutedInk");
+        var hover = BrushColor("ControlHover");
+        var down = BrushColor("ControlDown");
+        var titleBar = AppWindow.TitleBar;
+
+        // Keep the native caption buttons and drag behavior, while using the
+        // same surface tokens as the application canvas in every title-bar state.
+        titleBar.BackgroundColor = canvas;
+        titleBar.InactiveBackgroundColor = canvas;
+        titleBar.ForegroundColor = ink;
+        titleBar.InactiveForegroundColor = muted;
+        titleBar.ButtonBackgroundColor = canvas;
+        titleBar.ButtonInactiveBackgroundColor = canvas;
+        titleBar.ButtonForegroundColor = ink;
+        titleBar.ButtonInactiveForegroundColor = muted;
+        titleBar.ButtonHoverBackgroundColor = hover;
+        titleBar.ButtonHoverForegroundColor = ink;
+        titleBar.ButtonPressedBackgroundColor = down;
+        titleBar.ButtonPressedForegroundColor = ink;
+    }
+
     // Updating shared brushes keeps open dialogs and row selections intact.
     // The HighContrast dictionary is left entirely under system control.
     private void ApplyPalette(string id)
@@ -122,6 +155,7 @@ public sealed partial class MainWindow
             Glass("ToolGlass", dark ? .095 : .055);
             Glass("PanelGlass", dark ? .065 : .04);
         }
+        ApplyTitleBarTheme();
     }
 
     private static Grid PalettePicker(Palette selected, Action<Palette> preview)

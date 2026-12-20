@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -12,6 +13,8 @@ namespace XOpc;
 
 public sealed partial class MainWindow : Window
 {
+    private static Mutex? instanceMutex;
+    internal bool IsPrimaryInstance { get; }
     private string? root, project;
     private Note[] notes = [];
     private Note? opened;
@@ -25,7 +28,14 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
+        bool created;
+        instanceMutex = new Mutex(true, "xopc", out created);
+        IsPrimaryInstance = created;
+        if (!created) return;
+
         InitializeComponent();
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(TitleBarDragRegion);
         ConfigureClear(Query, ClearQuery);
         ConfigureGlass();
         ConfigureShell();
@@ -41,6 +51,12 @@ public sealed partial class MainWindow : Window
             // and the native folder picker need a visible owner for user input.
             else if (pickingFolder || (activeForm != null && taskInProgress?.Invoke() != true)) return;
             else if (!HideToTray()) Message.Text = "无法添加托盘图标。可在设置中将关闭窗口改为退出应用。";
+        };
+        Closed += (_, _) =>
+        {
+            instanceMutex?.ReleaseMutex();
+            instanceMutex?.Dispose();
+            instanceMutex = null;
         };
     }
 
@@ -58,6 +74,8 @@ public sealed partial class MainWindow : Window
             });
         });
     }
+
+    private void ExitFromMenu(object sender, RoutedEventArgs args) => RequestExit();
 
     private async void RestoreWorkspace(object sender, RoutedEventArgs args)
     {
@@ -133,6 +151,29 @@ public sealed partial class MainWindow : Window
     private async void Refresh(object sender, RoutedEventArgs args) => await Run(async () =>
     {
         if (root != null && await CanLeave()) await Load(root);
+    });
+
+    // Memory refresh deliberately avoids reloading the company document. This
+    // keeps the selected project, query and editor state aligned with macOS.
+    private async void RefreshMemoryClick(object sender, RoutedEventArgs args) => await Run(async () =>
+    {
+        if (root == null || !await CanLeave()) return;
+
+        var selectedPath = opened?.Path;
+        var selectedProject = project;
+        var query = Query.Text;
+        var loaded = await Core.Call<Note[]>(new { op = "load", root });
+
+        notes = loaded;
+        project = selectedProject;
+        Query.Text = query;
+        Rebuild(true);
+        Search(true);
+
+        if (selectedPath != null && notes.FirstOrDefault(note => note.Path == selectedPath) is Note current)
+            ShowNote(current);
+
+        ShowToast("已刷新记忆");
     });
 
     private async Task Load(string path)

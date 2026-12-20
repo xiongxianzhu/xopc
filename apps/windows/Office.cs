@@ -181,15 +181,64 @@ public sealed partial class MainWindow
                     Entry(t.Name, $"{t.Members.Length} 人    ·    负责人 {Person(t.Lead)}   ·   {ModeFor(t.Mode).Name}\n{t.Duty}".TrimEnd(), "编辑", () => EditTeam(t));
                 break;
             case "任务":
-                Filters(["全部", "待执行", "待验收", "已验收"], filter =>
+                var taskSearch = new TextBox { PlaceholderText = "搜索任务标题或说明" };
+                var taskFilter = "全部";
+                Tools.Children.Add(SearchBar(taskSearch));
+                var taskFilters = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                Tools.Children.Add(StaffChips(taskFilters));
+                var taskButtons = new Dictionary<string, Button>();
+
+                void RenderTasks()
                 {
+                    var term = taskSearch.Text.Trim();
+                    bool Matches(Assignment task) => term.Length == 0 ||
+                        (task.Title + " " + task.Brief).Contains(term, StringComparison.OrdinalIgnoreCase);
+                    var visible = company.Tasks.Reverse()
+                        .Where(task => (taskFilter == "全部" || Status(task) == taskFilter) && Matches(task))
+                        .ToArray();
+
+                    foreach (var item in taskButtons)
+                    {
+                        var count = item.Key == "全部" ? company.Tasks.Length : company.Tasks.Count(task => Status(task) == item.Key);
+                        item.Value.Content = $"{item.Key} {count}";
+                        Mark(item.Value, taskFilter);
+                    }
+
                     Items.Children.Clear();
-                    foreach (var task in company.Tasks.Reverse().Where(t => filter == "全部" || Status(t) == filter))
-                        TaskEntry(task);
-                    if (Items.Children.Count == 0) Items.Children.Add(Label(company.Tasks.Length == 0
+                    foreach (var task in visible) TaskEntry(task);
+                    if (visible.Length > 0) return;
+
+                    Items.Children.Add(Label(company.Tasks.Length == 0
                         ? "暂无任务。派单后或客户端开启「自动记录委派成果」并提交成果后，任务会显示在这里。"
-                        : "暂无相关任务"));
-                });
+                        : term.Length > 0
+                            ? "没有匹配的任务。"
+                            : "当前筛选没有任务。可查看全部任务。", 14));
+                    if (company.Tasks.Length > 0)
+                    {
+                        var reset = ActionButton("查看全部任务", () =>
+                        {
+                            taskFilter = "全部";
+                            taskSearch.Text = "";
+                            RenderTasks();
+                        });
+                        reset.Style = Skin("Capsule");
+                        Items.Children.Add(reset);
+                    }
+                }
+
+                foreach (var name in new[] { "全部", "待执行", "待验收", "已验收" })
+                {
+                    var button = ActionButton(name, () =>
+                    {
+                        taskFilter = name;
+                        RenderTasks();
+                    });
+                    button.Tag = name;
+                    taskButtons.Add(name, button);
+                    taskFilters.Children.Add(button);
+                }
+                taskSearch.TextChanged += (_, _) => RenderTasks();
+                RenderTasks();
                 break;
             default:
                 if (!string.IsNullOrWhiteSpace(company.Direction + company.Goal))
