@@ -89,8 +89,10 @@ enum AppAppearance: String, CaseIterable {
         case .dark: appearance = NSAppearance(named: .darkAqua)
         case .system: appearance = nil
         }
-        NSApp.appearance = appearance
-        for window in NSApp.windows where window.isVisible {
+        // Update regular app windows only. NSApp.windows can also contain the
+        // private window that hosts an NSStatusItem, which must keep the menu
+        // bar's system appearance.
+        for window in NSApp.windows where window.isMainWindow || window.canBecomeKey {
             window.appearance = appearance
             window.attachedSheet?.appearance = appearance
         }

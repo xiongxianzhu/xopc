@@ -17,7 +17,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let saved = UserDefaults.standard.string(forKey: AppAppearance.key)
-        (saved.flatMap(AppAppearance.init(rawValue:)) ?? .light).apply()
+        let savedAppearance = saved.flatMap(AppAppearance.init(rawValue:)) ?? .light
         let main = NSMenu()
         func section(_ title: String, _ entries: [(String, Selector, String)]) {
             let menu = NSMenu(title: title)
@@ -62,6 +62,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.addTitlebarAccessoryViewController(sidebar)
         window.delegate = self
         window.center()
+        savedAppearance.apply()
         if let button = statusItem.button {
             button.image = MenuBarIcon.image()
             button.toolTip = "显示 xopc 主窗口，右键可退出"
