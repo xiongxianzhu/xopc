@@ -214,7 +214,7 @@ struct MCPSetup: View {
                         Toggle("自动记录委派成果", isOn: Binding(
                             get: { center.recordDelegation }, set: { center.recordDelegation = $0 }
                         )).toggleStyle(.switch)
-                        Text("允许该客户端将委派成果写入当前公司的待验收任务。仍需手动验收，不改变记忆权限。")
+                        Text("允许该客户端让智能体自动判断委派成果，并吸收有价值的经验，不增加用户验收操作。")
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }

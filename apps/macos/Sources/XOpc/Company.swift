@@ -94,7 +94,7 @@ struct Job: Codable, Identifiable {
     let experiencePath, deliverySource: String?
     var memoryPath: String { experiencePath ?? "20-项目/xopc/经验/\(id).md" }
     let id, title, brief, targetType, targetId, instructions, status, result, experience: String
-    var label: String { status == "accepted" ? "已验收" : status == "submitted" ? "待验收" : "待执行" }
+    var label: String { status == "assigned" ? "待执行" : "已完成" }
 }
 struct Company: Codable {
     var company = ""
@@ -227,7 +227,7 @@ extension Library {
     }
 
     func inspect(_ job: Job) {
-        navigate(.jobs, Form(action: job.status == "assigned" ? "submit" : job.status == "submitted" ? "accept" : "done", id: job.id))
+        navigate(.jobs, Form(action: job.status == "assigned" ? "submit" : "done", id: job.id))
     }
 
     func confirm(_ message: String, _ detail: String, _ button: String) -> Bool {
@@ -278,7 +278,6 @@ extension Library {
         if let field = form.missing { warning = "请填写或选择" + field; return false }
         if let error = form.agentNameError { warning = error; return false }
         let path = company.tasks.first { $0.id == form.id }?.memoryPath ?? "20-项目/xopc/经验/\(form.id).md"
-        if form.action == "accept" && !confirm("确认验收并写入记忆？", path, "确认验收") { return false }
         var request = form
         if request.action == "employee" {
             if let error = request.employeeModelError { warning = error; return false }
@@ -301,7 +300,7 @@ extension Library {
             let job = next.tasks.first { item in
                 request.action == "assign" ? !old.tasks.contains { $0.id == item.id } : item.id == request.id
             }
-            if let job { show(.jobs, Form(action: job.status == "assigned" ? "submit" : job.status == "submitted" ? "accept" : "done", id: job.id)) }
+            if let job { show(.jobs, Form(action: job.status == "assigned" ? "submit" : "done", id: job.id)) }
             else { show(.jobs) }
             if request.action == "accept" {
                 let path = job?.memoryPath ?? path

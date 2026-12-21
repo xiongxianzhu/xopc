@@ -948,13 +948,18 @@ impl State {
                         h.result = text(req, "result")?.into();
                     }
                     ("submit", "assigned") => {
-                        task.result = text(req, "result")?.into();
-                        task.status = "submitted".into();
+                        let result = text(req, "result")?;
+                        task.result = result.into();
+                        task.experience = result.into();
+                        task.status = "accepted".into();
                     }
                     ("accept", "submitted") => {
                         task.experience = text(req, "experience")?.into();
                         task.status = "accepted".into();
                     }
+                    // Keep the old accept request idempotent for clients that
+                    // still submit it after automatic absorption.
+                    ("accept", "accepted") => {}
                     _ => return Err("当前任务状态不允许此操作。".into()),
                 }
             }
@@ -1100,7 +1105,7 @@ fn summarize(root: &Path, req: &Value) -> Result<Value, String> {
         .tasks
         .iter()
         .find(|t| t.id == id && t.status == "submitted")
-        .ok_or("仅能为待验收任务总结经验。")?;
+        .ok_or("仅能为尚未自动沉淀的任务总结经验。")?;
     let contributions: Vec<_> = task
         .handoffs
         .iter()
@@ -1202,7 +1207,7 @@ pub(super) fn run(root: &Path, req: &Value) -> Result<Value, String> {
         }
         state.validate()?;
         let data = serde_json::to_string_pretty(&state).map_err(|_| "公司数据编码失败。")?;
-        if action == "accept" {
+        if matches!(action, "submit" | "accept") {
             let task = state
                 .tasks
                 .iter()
@@ -1340,7 +1345,7 @@ mod tests {
         assert_eq!(state["version"], 5);
         assert_eq!(state["teams"][0]["lead"], "e2");
         assert_eq!(state["tasks"][0]["id"], "t4");
-        assert_eq!(state["tasks"][0]["status"], "submitted");
+        assert_eq!(state["tasks"][0]["status"], "accepted");
     }
 
     #[test]

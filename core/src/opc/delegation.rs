@@ -57,7 +57,7 @@ pub fn record_delegation(
     for byte in Sha256::digest(format!("{workspace_tag}:{client}:{request}")) {
         write!(key, "{byte:02x}").expect("string formatting");
     }
-    // A retry after acceptance or staff dismissal must never reopen the task.
+    // A retry after automatic absorption or staff dismissal must never reopen the task.
     if let Some(task) = state.tasks.iter().find(|t| t.dispatch_key == key) {
         if task.title != title
             || task.brief != brief
@@ -98,14 +98,22 @@ pub fn record_delegation(
         target_id: lead.into(),
         instructions: format!("{client} 委派成果\n{brief}"),
         handoffs,
-        status: "submitted".into(),
+        // Delegation recording is already the agent's own value judgment. Store
+        // the completed result immediately so the user never receives an
+        // acceptance task for routine work.
+        status: "accepted".into(),
         result: result.into(),
-        experience: String::new(),
+        experience: result.into(),
     });
     state.validate()?;
+    let task = state.tasks.last().ok_or("任务写入失败。")?;
+    let shared = root.join(".git").is_dir();
+    let path = super::experience_path(task, shared);
+    let body = format!("# {}\n\n任务编号 {}\n\n{}\n", task.title, task.id, task.experience);
+    write_relative(root, &path, &body, None, true)?;
     let data = serde_json::to_string_pretty(&state).map_err(|_| "公司数据编码失败。")?;
     write_relative(root, FILE, &data, Some(&snapshot), false)?;
-    Ok(json!({"taskId":id,"status":"submitted","created":true}))
+    Ok(json!({"taskId":id,"status":"accepted","created":true}))
 }
 
 #[cfg(test)]
@@ -151,14 +159,9 @@ mod tests {
         assert!(!task.to_string().contains("run-123"));
         assert_eq!(
             record(),
-            json!({"taskId":"t3","status":"submitted","created":false})
+            json!({"taskId":"t3","status":"accepted","created":false})
         );
-        assert!(crate::load(root).unwrap().is_empty());
-        run(
-            root,
-            &json!({"action":"accept","version":3,"id":"t3","experience":"验收"}),
-        )
-        .unwrap();
+        assert!(!crate::load(root).unwrap().is_empty());
         let snapshot = read(root).unwrap();
         assert_eq!(
             record(),
@@ -177,7 +180,7 @@ mod tests {
         assert_eq!(snapshot, read(root).unwrap());
         assert_eq!(
             record_delegation(root, &tag, "claude", &request()).unwrap()["taskId"],
-            "t5"
+            "t4"
         );
     }
 

@@ -214,7 +214,7 @@ struct Office: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 if l.page == .skills { Text("本机技能 · \(l.localSkills.items.count)").padding(.leading, 8) }
-                ForEach(l.page == .staff ? ["全部","内置","在职"] : l.page == .jobs ? ["全部","待执行","待验收","已验收"] : [], id: \.self) { item in
+                ForEach(l.page == .staff ? ["全部","内置","在职"] : l.page == .jobs ? ["全部","待执行","已完成"] : [], id: \.self) { item in
                     Button(filterLabel(item)) { l.category = item }
                         .buttonStyle(Pill(active: item == l.category))
                 }
@@ -377,7 +377,7 @@ struct Office: View {
                         if c.employees.isEmpty {
                             Button("前往员工页", systemImage: "person.badge.plus") { l.navigate(.staff) }.actionGlass()
                         } else {
-                            Text("开启「自动记录委派成果」后，客户端提交的成果会出现在「待验收」。")
+                            Text("开启自动记录后，客户端提交的成果会由智能体自动判断并吸收有价值的经验。")
                                 .font(.callout).foregroundStyle(.secondary)
                             Button("新建任务", systemImage: "plus", action: newTask).actionGlass()
                         }
@@ -394,21 +394,12 @@ struct Office: View {
                 row(job.title, c.owner(job), job.label) { l.inspect(job) }
             }
         default:
-            let waiting = c.tasks.reversed().filter { $0.status == "submitted" }
             HStack(spacing: 12) {
                 metric(.staff, c.employees.count)
                 metric(.teams, c.teams.count)
                 metric(.jobs, c.tasks.count)
             }.padding(.top, 6).padding(.bottom, 14)
-            HStack(spacing: 8) {
-                Circle().fill(Color(red: 0.84, green: 0.57, blue: 0.19)).frame(width: 7, height: 7)
-                Text("待验收").font(.system(size: 15, weight: .semibold))
-                Text("\(waiting.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                Spacer()
-                if waiting.isEmpty { Text("暂无待验收任务").font(.callout).foregroundStyle(.secondary) }
-            }.padding(.horizontal, 2).padding(.vertical, 4)
-            ForEach(waiting) { job in row(job.title, c.owner(job), "查看") { l.inspect(job) } }
-            let recent = c.tasks.reversed().filter { $0.status != "submitted" }.prefix(5)
+            let recent = c.tasks.reversed().prefix(5)
             if !recent.isEmpty {
                 HStack {
                     Text("最近任务").font(.system(size: 15, weight: .semibold))
@@ -591,13 +582,13 @@ struct Office: View {
             ForEach(c.teams) { t in target("team", t.id, "团队 · " + t.name) }
             ForEach(c.employees) { e in target("employee", e.id, e.name + " · " + e.role) }
             MemoryReferences(library: l)
-            Text("引用已验收经验 · \(l.form.referenceIds.count)").font(.headline).padding(.top, 10)
+            Text("引用已沉淀经验 · \(l.form.referenceIds.count)").font(.headline).padding(.top, 10)
             let accepted = c.tasks.reversed().filter { $0.status == "accepted" }
             let approved = accepted.filter(recommended) + accepted.filter { !recommended($0) }
-            if approved.isEmpty { Text("还没有已验收的任务。").foregroundStyle(.secondary) }
+            if approved.isEmpty { Text("还没有可引用的经验。").foregroundStyle(.secondary) }
             else { Text("仅将主动选择的经验写入任务指令，派单前请核对敏感内容。").foregroundStyle(.secondary) }
             ForEach(approved) { reference in
-                let reason = l.form.targetType == "team" ? "同团队已验收" : "同员工已验收"
+                let reason = l.form.targetType == "team" ? "同团队已沉淀" : "同员工已沉淀"
                 option(reference.title, reference.experience, id: reference.id, selection: $l.form.referenceIds,
                        reason: recommended(reference) ? reason : nil)
             }
@@ -634,7 +625,7 @@ struct Office: View {
 
     @ViewBuilder private func task(_ job: Job) -> some View {
         Text(job.title).font(.title2.bold())
-        Text(c.owner(job) + " · " + job.label).foregroundStyle(job.status == "submitted" ? Color.orange : accent)
+        Text(c.owner(job) + " · " + job.label).foregroundStyle(accent)
         Text(job.brief).textSelection(.enabled)
         if let root = l.root {
             let key = RunKey(root: root, id: job.id)
@@ -651,9 +642,9 @@ struct Office: View {
                 Button("总结经验", systemImage: "sparkles") { l.summarize(job) }
                     .buttonStyle(Pill()).disabled(l.busy || l.scheduler.active)
                 input("经验", $l.form.experience, multiline: true)
-                Text("验收后写入 " + job.memoryPath).foregroundStyle(.secondary)
+                Text("智能体判断有价值后自动写入 " + job.memoryPath).foregroundStyle(.secondary)
             } else {
-                Text("验收经验").font(.headline)
+                Text("已沉淀经验").font(.headline)
                 Text(job.experience).textSelection(.enabled)
             }
         }

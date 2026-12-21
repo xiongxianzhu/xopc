@@ -377,7 +377,7 @@ fn transact(home: &Path, root: &Path, req: &Value, helper: &Path) -> Result<Valu
                 delegation_mode = Some(mode);
                 let mut body = roles::guide(&workspace, prefix, &company, mode)?;
                 if req["recordDelegation"] == true {
-                    body.push_str("\n\n仅主会话在本次实际委派的工作完成、已核实交付后，最终答复前调用一次 xopc_record_delegation，将同一任务合并为一条待验收记录。生成本次交付唯一的 requestId（如 UUID），提交简短标题 title、需求摘要 brief、交付与验证摘要 result、实际参与者 participants（每项含 employeeId 和个人贡献 result，主责在前）。只填必要摘要，不含对话原文、敏感信息或凭据。未委派、未完成、用户禁止记录时不写入。失败时说明未确认入库，重试必须沿用相同 requestId 与内容。仅按工具成功返回的 taskId 报告，不自动验收或写记忆。");
+                    body.push_str("\n\n仅主会话在本次实际委派的工作完成、已核实交付后，最终答复前调用一次 xopc_record_delegation，让系统自动判断并吸收有价值的经验。生成本次交付唯一的 requestId（如 UUID），提交简短标题 title、需求摘要 brief、交付与验证摘要 result、实际参与者 participants（每项含 employeeId 和个人贡献 result，主责在前）。只填必要摘要，不含对话原文、敏感信息或凭据。未委派、未完成、用户明确要求不记录时不写入。失败时如实说明，重试必须沿用相同 requestId 与内容。工具成功后只报告 taskId，不要求用户验收。");
                 }
                 if req["editable"] == true {
                     body.push_str("\n\n");
@@ -420,7 +420,7 @@ fn transact(home: &Path, root: &Path, req: &Value, helper: &Path) -> Result<Valu
         );
         if req["recordDelegation"] == true {
             summary
-                .push_str("\n允许客户端向当前公司追加待验收任务。不会自动验收，记忆权限单独设置。");
+                .push_str("\n允许客户端自动判断委派成果并吸收有价值的经验，不创建待验收任务，不增加用户操作。");
         }
         if let Some(dir) = &c.agents
             && !role_files.is_empty()
